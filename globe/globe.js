@@ -901,6 +901,7 @@ var walk = {
   keys: {}, raf: null, last: 0, bar: null, pad: null, speed: 8, drag: null, moved: true
 };
 var WALK_R = 6378137;
+var walkBAnchor = { lat: 0, lon: 0 };
 
 function toggleWalk() { if (walk.on) stopWalk(); else startWalk(); }
 
@@ -945,6 +946,10 @@ function walkStep(ts) {
     walk.moved = true;
   }
   if (walk.moved) walkApply();
+  if (Math.abs(walk.lat - walkBAnchor.lat) > 0.0014 || Math.abs(walk.lon - walkBAnchor.lon) > 0.0014) {
+    walkBAnchor = { lat: walk.lat, lon: walk.lon };
+    walkLoadBuildings(walk.lat, walk.lon);
+  }
   walk.raf = requestAnimationFrame(walkStep);
 }
 
@@ -986,6 +991,56 @@ function walkUI(show) {
   }
 }
 
+
+/* ---------- مباني الشارع في وضع المشي ---------- */
+var walkBKey = null, walkBBusy = false, walkBRadius = 700;
+
+function walkLoadBuildings(lat, lon, force) {
+  var key = lat.toFixed(3) + ',' + lon.toFixed(3);
+  if (!force && (walkBKey === key || walkBBusy)) return;
+  walkBKey = key;
+  loadBuildingsIndex().then(function (d) {
+    var best = null, bestD = 1e9;
+    d.cities.forEach(function (c) {
+      var b = c.bbox, cy = (b[0] + b[2]) / 2, cx = (b[1] + b[3]) / 2;
+      var dd = Math.pow(cy - lat, 2) + Math.pow(cx - lon, 2);
+      if (dd < bestD) { bestD = dd; best = c; }
+    });
+    if (!best) { setStatus('مفيش بيانات مباني للمنطقة دي'); return; }
+    cityBuildings(best).then(function (data) {
+      if (!walk.on) return;
+      walkBBusy = true;
+      buildingsDS.entities.removeAll();
+      var stone = Cesium.Color.fromCssColorString('#cbc2b0');
+      var edge = Cesium.Color.fromCssColorString('#5f584d').withAlpha(0.42);
+      var cosLat = Math.cos(lat * Math.PI / 180);
+      var list = [];
+      data.items.forEach(function (it) {
+        var r = it[1];
+        var dx = (r[0] - lon) * 111320 * cosLat, dy = (r[1] - lat) * 110540;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < walkBRadius) list.push([dist, it]);
+      });
+      list.sort(function (a, b) { return a[0] - b[0]; });
+      var limit = 2200, added = 0;
+      for (var i = 0; i < list.length && added < limit; i++) {
+        var it = list[i][1], ring = it[1], pos = [];
+        for (var j = 0; j < ring.length; j += 2) pos.push(ring[j], ring[j + 1]);
+        buildingsDS.entities.add({
+          polygon: {
+            hierarchy: Cesium.Cartesian3.fromDegreesArray(pos),
+            height: 0, extrudedHeight: Math.max(3, it[0]),
+            material: stone, outline: true, outlineColor: edge
+          }
+        });
+        added++;
+      }
+      walkBBusy = false;
+      setStatus(added ? ('مباني الشارع: ' + added + ' مبنى حواليك') : 'مفيش مباني متسجّلة حوالين المكان ده');
+    });
+  }).catch(function () { walkBBusy = false; });
+}
+
 function startWalk(lat, lon) {
   if (walk.on) stopWalk();
   var t = (lat != null && lon != null) ? { lat: lat, lon: lon } : currentTarget();
@@ -994,6 +1049,8 @@ function startWalk(lat, lon) {
   walk.heading = 0; walk.pitch = Cesium.Math.toRadians(-4);
   walk.keys = {};
   walk.last = 0;
+  walkBAnchor = { lat: t.lat, lon: t.lon };
+  walkBKey = null;
   closePanel();
   if (!state.active.sat) {
     state.active.sat = true;
@@ -1008,6 +1065,9 @@ function startWalk(lat, lon) {
   walkUI(true);
   walk.moved = true;
   walkApply();
+  walkLoadBuildings(walk.lat, walk.lon, true);
+  viewer.scene.globe.depthTestAgainstTerrain = true;
+  viewer.scene.fog.enabled = false;
   if (walk.raf) cancelAnimationFrame(walk.raf);
   walk.raf = requestAnimationFrame(walkStep);
   setStatus('وضع المشي — اسحب على الشاشة تبص حواليك، W/A/S/D أو الأسهم للمشي');
@@ -1056,6 +1116,10 @@ function stopWalk() {
   viewer.scene.screenSpaceCameraController.enableInputs = true;
   var wc = document.querySelector('.chip[data-layer="walk"]');
   if (wc) wc.classList.remove('active');
+  viewer.scene.globe.depthTestAgainstTerrain = false;
+  viewer.scene.fog.enabled = true;
+  walkBKey = null;
+  setTimeout(function () { if (!walk.on) { state.buildingsKey = null; onCameraIdle(); } }, 2200);
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(walk.lon, walk.lat, 900),
     orientation: { heading: walk.heading, pitch: Cesium.Math.toRadians(-55), roll: 0 },
