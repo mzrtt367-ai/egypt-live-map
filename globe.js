@@ -235,6 +235,7 @@ function onCameraIdle() {
   if (!viewer) return;
   var hh0 = viewer.camera.positionCartographic.height;
   if (state.rainLayer) state.rainLayer.show = hh0 > 28000;
+  if (typeof walk !== 'undefined' && walk.on) return;
   if (!state.active.b3d) return;
   var h = hh0;
   if (h > 9000) {
