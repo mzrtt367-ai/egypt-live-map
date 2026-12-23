@@ -37,9 +37,16 @@ var state = {
   quakes: [],
   active: { gov: true, b3d: true, flights: false, sat: false, quakes: false },
   panel: null,
-  buildingsData: null,
+  buildingsIndex: null,
+  cityCache: {},
   buildingsCity: null,
-  buildingsBusy: false
+  buildingsBusy: false,
+  buildingsKey: null,
+  rainLayer: null,
+  rainFrames: [],
+  rainIdx: 0,
+  rainTimer: null,
+  rainOn: false
 };
 
 var viewer, flightsDS, quakesDS, buildingsDS, govDS, borderDS, satLayer, baseLayer;
@@ -144,6 +151,7 @@ function addGovernorates() {
   }).then(function (ds) {
     govDS = ds;
     var ents = ds.entities.values;
+    var list = [];
     for (var i = 0; i < ents.length; i++) {
       var e = ents[i];
       var p = e.properties || {};
@@ -151,17 +159,37 @@ function addGovernorates() {
       var lbl = p.label ? p.label.getValue() : null;
       if (typeof lbl === 'string') { try { lbl = JSON.parse(lbl); } catch (err) { lbl = null; } }
       if (!lbl || !nameAr) continue;
+      var area = 0;
+      try {
+        var hh = e.polygon.hierarchy.getValue(Cesium.JulianDate.now());
+        var ps = hh.positions || [];
+        var cs = [];
+        for (var q = 0; q < ps.length; q++) cs.push(Cesium.Cartographic.fromCartesian(ps[q]));
+        var acc = 0;
+        for (var q2 = 0; q2 < cs.length; q2++) {
+          var j2 = (q2 + 1) % cs.length;
+          acc += cs[q2].longitude * cs[j2].latitude - cs[j2].longitude * cs[q2].latitude;
+        }
+        area = Math.abs(acc / 2);
+      } catch (err2) { area = 0; }
+      list.push({ e: e, nameAr: nameAr, lbl: lbl, area: area });
+    }
+    list.sort(function (a, b) { return b.area - a.area; });
+    for (var kk = 0; kk < list.length; kk++) {
+      var e = list[kk].e, nameAr = list[kk].nameAr, lbl = list[kk].lbl;
+      var maxD = kk < 8 ? 4200000 : (kk < 16 ? 1900000 : 950000);
+      var fontPx = kk < 8 ? 13 : 12;
       e.position = Cesium.Cartesian3.fromDegrees(lbl[0], lbl[1], 0);
       e.label = {
         text: nameAr,
-        font: '600 12px "Segoe UI", Tahoma, sans-serif',
+        font: '600 ' + fontPx + 'px "Segoe UI", Tahoma, sans-serif',
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.fromCssColorString('#04211f'),
         outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         pixelOffset: new Cesium.Cartesian2(0, 0),
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 3600000),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, maxD),
         scaleByDistance: new Cesium.NearFarScalar(3.0e5, 1.05, 3.4e6, 0.6),
         showBackground: true,
         backgroundColor: Cesium.Color.fromCssColorString('#04211f').withAlpha(0.55),
@@ -184,12 +212,21 @@ function addGovernorates() {
   });
 }
 
-/* ---------------- المباني المجسّمة ---------------- */
-function loadBuildingsData() {
-  if (state.buildingsData) return Promise.resolve(state.buildingsData);
-  setStatus('بيحمّل بيانات المباني…');
-  return fetch(BASE + 'data/buildings.json').then(function (r) { return r.json(); }).then(function (d) {
-    state.buildingsData = d;
+/* ---------------- المباني المجسّمة (ملف لكل مدينة) ---------------- */
+function loadBuildingsIndex() {
+  if (state.buildingsIndex) return Promise.resolve(state.buildingsIndex);
+  setStatus('بيحمّل قايمة المدن…');
+  return fetch(BASE + 'data/buildings/index.json').then(function (r) { return r.json(); }).then(function (d) {
+    state.buildingsIndex = d;
+    return d;
+  });
+}
+
+function cityBuildings(city) {
+  if (state.cityCache[city.slug]) return Promise.resolve(state.cityCache[city.slug]);
+  setStatus('بيحمّل مباني ' + city.name + '… (' + city.count + ' مبنى)');
+  return fetch(BASE + city.file).then(function (r) { return r.json(); }).then(function (d) {
+    state.cityCache[city.slug] = d;
     return d;
   });
 }
@@ -198,49 +235,57 @@ function onCameraIdle() {
   if (!viewer || !state.active.b3d) return;
   var h = viewer.camera.positionCartographic.height;
   if (h > 9000) {
-    if (state.buildingsCity) { buildingsDS.entities.removeAll(); state.buildingsCity = null; }
+    if (state.buildingsCity) {
+      buildingsDS.entities.removeAll();
+      state.buildingsCity = null;
+      state.buildingsKey = null;
+    }
     return;
   }
-  loadBuildingsData().then(function (d) {
+  loadBuildingsIndex().then(function (d) {
     var rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
     if (!rect) return;
     var west = Cesium.Math.toDegrees(rect.west), east = Cesium.Math.toDegrees(rect.east);
     var south = Cesium.Math.toDegrees(rect.south), north = Cesium.Math.toDegrees(rect.north);
     var best = null, bestOverlap = 0;
     d.cities.forEach(function (c) {
-      var b = c.bbox; // s,w,n,e
+      var b = c.bbox;
       var ow = Math.max(0, Math.min(east, b[3]) - Math.max(west, b[1]));
       var oh = Math.max(0, Math.min(north, b[2]) - Math.max(south, b[0]));
       var a = ow * oh;
       if (a > bestOverlap) { bestOverlap = a; best = c; }
     });
-    if (!best || bestOverlap <= 0) return;
-    var key = best.name + '|' + west.toFixed(2) + ',' + south.toFixed(2) + ',' + east.toFixed(2) + ',' + north.toFixed(2);
+    if (!best || bestOverlap <= 0) {
+      setStatus('مفيش مباني للمنطقة دي — المباني متاحة في ' + d.cities.length + ' مدينة');
+      return;
+    }
+    var key = best.slug + '|' + west.toFixed(2) + ',' + south.toFixed(2) + ',' + east.toFixed(2) + ',' + north.toFixed(2);
     if (state.buildingsKey === key) return;
     state.buildingsKey = key;
-    state.buildingsCity = best.name;
+    state.buildingsCity = best.slug;
     clearTimeout(state.bTimer);
-    state.bTimer = setTimeout(function () { drawBuildings(best); }, 500);
+    state.bTimer = setTimeout(function () {
+      cityBuildings(best).then(function (data) { drawBuildings(best, data); });
+    }, 300);
   });
 }
 
-function drawBuildings(city) {
+function drawBuildings(city, data) {
   if (state.buildingsBusy) return;
   state.buildingsBusy = true;
   buildingsDS.entities.removeAll();
-  setStatus('بيرسم مباني ' + city.name + '…');
   var rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
   var west = rect ? Cesium.Math.toDegrees(rect.west) : city.bbox[1];
   var east = rect ? Cesium.Math.toDegrees(rect.east) : city.bbox[3];
   var south = rect ? Cesium.Math.toDegrees(rect.south) : city.bbox[0];
   var north = rect ? Cesium.Math.toDegrees(rect.north) : city.bbox[2];
-  var shown = 0, limit = window.innerWidth < 720 ? 1500 : 3200;
+  var shown = 0, limit = window.innerWidth < 720 ? 1600 : 3200;
   var base = Cesium.Color.fromCssColorString('#7dd3c0');
-  for (var i = 0; i < city.items.length && shown < limit; i++) {
-    var it = city.items[i];
-    var ring = it[1];
+  var items = data.items;
+  for (var i = 0; i < items.length && shown < limit; i++) {
+    var it = items[i], ring = it[1];
     var lon0 = ring[0], lat0 = ring[1];
-    if (lon0 < west || lon0 > east || lat0 < south || lat0 > north) continue;
+    if (lon0 < west - 0.005 || lon0 > east + 0.005 || lat0 < south - 0.005 || lat0 > north + 0.005) continue;
     var pos = [];
     for (var j = 0; j < ring.length; j += 2) pos.push(ring[j], ring[j + 1]);
     buildingsDS.entities.add({
@@ -250,13 +295,101 @@ function drawBuildings(city) {
         extrudedHeight: Math.max(3, it[0]),
         material: base.withAlpha(0.92),
         outline: true,
-        outlineColor: Cesium.Color.fromCssColorString('#0f766e').withAlpha(0.55)
+        outlineColor: Cesium.Color.fromCssColorString('#0f766e').withAlpha(0.5)
       }
     });
     shown++;
   }
   state.buildingsBusy = false;
-  setStatus('مباني ' + city.name + ': ' + shown + ' مبنى مجسّم · حرّك الكاميرا تشوف غيره');
+  setStatus('مباني ' + city.name + ': ' + shown + ' مبنى مجسّم · قرّب أو حرّك الكاميرا');
+}
+
+/* ---------------- مطر الآن (NASA IMERG عبر GIBS) ---------------- */
+var RAIN_T = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate_30min/default/{Time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';
+
+function isoAt(hoursAgo) {
+  var d = new Date(Date.now() - hoursAgo * 3600e3);
+  var m = Math.floor(d.getUTCMinutes() / 30) * 30;
+  var hh = ('0' + d.getUTCHours()).slice(-2);
+  var mm = ('0' + m).slice(-2);
+  return d.toISOString().slice(0, 11) + hh + ':' + mm + ':00Z';
+}
+
+function probeRainTime() {
+  var cands = [4, 5, 6, 7, 8, 10, 12, 16, 20, 24];
+  var i = 0;
+  function next() {
+    if (i >= cands.length) return Promise.reject(new Error('no rain data'));
+    var t = isoAt(cands[i++]);
+    var u = RAIN_T.replace('{Time}', t).replace('{z}', '4').replace('{y}', '6').replace('{x}', '9');
+    return fetch(u).then(function (r) { return r.ok ? t : next(); }).catch(next);
+  }
+  return next();
+}
+
+function rainFrame(iso) {
+  if (state.rainLayer) { viewer.imageryLayers.remove(state.rainLayer, true); state.rainLayer = null; }
+  var p = new Cesium.UrlTemplateImageryProvider({
+    url: RAIN_T.replace('{Time}', iso),
+    maximumLevel: 6,
+    credit: 'NASA IMERG / GIBS'
+  });
+  state.rainLayer = viewer.imageryLayers.addImageryProvider(p);
+  state.rainLayer.alpha = 0.8;
+}
+
+function startRain() {
+  setStatus('بيجيب آخر صور المطر…');
+  probeRainTime().then(function (anchor) {
+    var frames = [];
+    for (var k = 11; k >= 0; k--) {
+      frames.push(new Date(Date.parse(anchor) - k * 30 * 60 * 1000).toISOString().replace('.000Z', 'Z'));
+    }
+    state.rainFrames = frames;
+    state.rainIdx = frames.length - 1;
+    state.rainOn = true;
+    rainFrame(frames[state.rainIdx]);
+    openPanel('rain');
+    clearInterval(state.rainTimer);
+    state.rainTimer = setInterval(function () {
+      state.rainIdx = (state.rainIdx + 1) % state.rainFrames.length;
+      rainFrame(state.rainFrames[state.rainIdx]);
+      updateRainStatus();
+    }, 900);
+    updateRainStatus();
+  }).catch(function () {
+    setStatus('بيانات المطر مش متاحة دلوقتي — جرّب تاني بعد شوية');
+  });
+}
+
+function updateRainStatus() {
+  var iso = state.rainFrames[state.rainIdx];
+  if (!iso) return;
+  var d = new Date(iso);
+  var txt = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }).format(d);
+  var lagH = Math.round((Date.now() - d.getTime()) / 3600e3);
+  setStatus('مطر ' + txt + ' بتوقيت القاهرة · تقدير أقمار صناعية (متأخر ~' + lagH + ' ساعة)');
+  if (state.panel === 'rain') renderRain();
+}
+
+function stopRain() {
+  clearInterval(state.rainTimer);
+  state.rainTimer = null;
+  state.rainOn = false;
+  if (state.rainLayer) { viewer.imageryLayers.remove(state.rainLayer, true); state.rainLayer = null; }
+}
+
+function renderRain() {
+  var iso = state.rainFrames[state.rainIdx] || '';
+  var d = iso ? new Date(iso) : null;
+  var txt = d ? new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'
+  }).format(d) : '—';
+  el('panel-body').innerHTML =
+    '<p class="hint">طبقة المطر: تقدير من الأقمار الصناعية (NASA IMERG) كل نص ساعة، بتتحرك على الكرة زي الرادار.</p>' +
+    '<div class="item"><div class="t"><span>وقت الصورة</span><div class="meta">بتوقيت القاهرة</div></div><div class="val">' + txt + '</div></div>' +
+    '<div class="item"><div class="t"><span>اللوب</span><div class="meta">' + state.rainFrames.length + ' صورة · آخر 6 ساعات</div></div><div class="val">' + (state.rainTimer ? 'شغال' : 'واقف') + '</div></div>' +
+    '<p class="hint">مصر مفيش عندها رادار مطري مفتوح، فده أقرب مصدر حقيقي مجاني: تقدير من الأقمار، وبيتأخر حوالي 6-8 ساعات.</p>';
 }
 
 /* ---------------- الطيران ---------------- */
@@ -503,7 +636,7 @@ function toggleSatellite(on) {
 }
 
 /* ---------------- اللوحة والشرائح ---------------- */
-var TITLES = { flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار' };
+var TITLES = { flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار', rain: 'المطر الآن' };
 
 function openPanel(key) {
   state.panel = key;
@@ -513,6 +646,7 @@ function openPanel(key) {
   if (key === 'quakes') renderQuakes();
   if (key === 'news') renderNews();
   if (key === 'weather') loadWeatherPanel();
+  if (key === 'rain') renderRain();
 }
 function closePanel() { state.panel = null; el('panel').hidden = true; }
 
@@ -530,6 +664,7 @@ function initChips() {
         return;
       }
       if (key === 'sat') { state.active.sat = on; toggleSatellite(on); return; }
+      if (key === 'rain') { if (on) startRain(); else { stopRain(); if (state.panel === 'rain') closePanel(); } return; }
       if (key === 'flights') { state.active.flights = on; toggleFlights(on); if (on) openPanel('flights'); else if (state.panel === 'flights') closePanel(); return; }
       if (key === 'quakes') { state.active.quakes = on; quakesDS.show = on; if (on) openPanel('quakes'); else if (state.panel === 'quakes') closePanel(); return; }
       if (key === 'weather') { if (on) openPanel('weather'); else if (state.panel === 'weather') closePanel(); return; }
