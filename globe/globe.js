@@ -744,10 +744,10 @@ var TOURS = {
     { lon: 31.13, lat: 29.98, h: 16000, pitch: -62, heading: 0, dur: 5, hold: 4200,
       title: 'هضبة الجيزة',
       text: 'إحنا فوق هضبة الجيزة. الأهرامات التلاتة اتبنت هنا من حوالي ٤٥٠٠ سنة، وأقدمهم هرم خوفو، الوحيد اللي فضل من عجايب الدنيا السبع القديمة.' },
-    { lon: 31.1320, lat: 29.9792, h: 1100, pitch: -38, heading: 20, dur: 5, hold: 4600,
+    { lon: 31.1320, lat: 29.9792, h: 1500, pitch: -32, heading: 20, dur: 5, hold: 4600,
       title: 'هرم خوفو',
       text: 'هرم خوفو كان أعلى مبنى في العالم لمدة ٣٨٠٠ سنة. اتبنى من حوالي ٢.٣ مليون حجر، وأضلاعه متوجهة للشمال بدقة مذهلة.' },
-    { lon: 31.1376, lat: 29.9753, h: 420, pitch: -22, heading: 280, dur: 4, hold: 4600,
+    { lon: 31.1376, lat: 29.9753, h: 800, pitch: -24, heading: 280, dur: 4, hold: 4600,
       title: 'أبو الهول',
       text: 'أبو الهول قاعد بيحرس الهضبة من آلاف السنين، جسمه أسد ووشه وش خوفو. طوله ٧٣ متر، ومنحوت من صخرة واحدة.' }
   ]},
@@ -772,7 +772,7 @@ var TOURS = {
     { lon: 32.9000, lat: 23.6000, h: 26000, pitch: -62, heading: 0, dur: 6, hold: 4600,
       title: 'بحيرة ناصر',
       text: 'ورا السد أكبر بحيرة صناعية في العالم، بحيرة ناصر، طولها حوالي ٥٠٠ كيلومتر وبتوصل للسودان.' },
-    { lon: 32.8840, lat: 24.0250, h: 900, pitch: -25, heading: 300, dur: 4, hold: 4200,
+    { lon: 32.8840, lat: 24.0250, h: 1100, pitch: -26, heading: 300, dur: 4, hold: 4200,
       title: 'معبد فيلة',
       text: 'على الجزيرة جنب السد، معبد فيلة اللي اتنقل حجر حجر عشان مية الغرق ما توصلهوش. من أجمل معابد مصر.' }
   ]}
@@ -876,13 +876,13 @@ function showTourStep() {
   speakText(s.text);
   setStatus('جولة ' + t.name + ' — محطة ' + (tour.i + 1) + ' من ' + t.steps.length);
   tour.flying = true;
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h),
-    orientation: {
-      heading: Cesium.Math.toRadians(s.heading || 0),
-      pitch: Cesium.Math.toRadians(s.pitch || -50),
-      roll: 0
-    },
+  var tgt = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, 0);
+  viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(tgt, 40), {
+    offset: new Cesium.HeadingPitchRange(
+      Cesium.Math.toRadians(s.heading || 0),
+      Cesium.Math.toRadians(s.pitch || -50),
+      s.h || 3000
+    ),
     duration: s.dur || 5,
     complete: function () {
       tour.flying = false;
