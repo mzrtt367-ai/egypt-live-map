@@ -640,7 +640,7 @@ function toggleSatellite(on) {
 }
 
 /* ---------------- اللوحة والشرائح ---------------- */
-var TITLES = { flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار', rain: 'المطر الآن' };
+var TITLES = { flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار', rain: 'المطر الآن', tour: 'جولات في مصر' };
 
 function openPanel(key) {
   state.panel = key;
@@ -651,6 +651,7 @@ function openPanel(key) {
   if (key === 'news') renderNews();
   if (key === 'weather') loadWeatherPanel();
   if (key === 'rain') renderRain();
+  if (key === 'tour') renderTourList();
 }
 function closePanel() { state.panel = null; el('panel').hidden = true; }
 
@@ -658,6 +659,11 @@ function initChips() {
   Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (btn) {
     btn.addEventListener('click', function () {
       var key = btn.dataset.layer;
+      if (key === 'tour') {
+        if (tour.key) { stopTour(); }
+        else { openPanel('tour'); }
+        return;
+      }
       var on = !btn.classList.contains('active');
       btn.classList.toggle('active', on);
       if (key === 'gov') { if (govDS) govDS.show = on; if (borderDS) borderDS.show = on; state.active.gov = on; return; }
@@ -731,3 +737,175 @@ addGovernorates();
 loadQuakes();
 setTimeout(loadFlights, 1200);
 setInterval(loadFlights, 5 * 60 * 1000);
+
+/* ---------------- جولات إرشادية ---------------- */
+var TOURS = {
+  pyramids: { name: 'الأهرامات', steps: [
+    { lon: 31.13, lat: 29.98, h: 16000, pitch: -62, heading: 0, dur: 5, hold: 4200,
+      title: 'هضبة الجيزة',
+      text: 'إحنا فوق هضبة الجيزة. الأهرامات التلاتة اتبنت هنا من حوالي ٤٥٠٠ سنة، وأقدمهم هرم خوفو، الوحيد اللي فضل من عجايب الدنيا السبع القديمة.' },
+    { lon: 31.1320, lat: 29.9792, h: 1100, pitch: -38, heading: 20, dur: 5, hold: 4600,
+      title: 'هرم خوفو',
+      text: 'هرم خوفو كان أعلى مبنى في العالم لمدة ٣٨٠٠ سنة. اتبنى من حوالي ٢.٣ مليون حجر، وأضلاعه متوجهة للشمال بدقة مذهلة.' },
+    { lon: 31.1376, lat: 29.9753, h: 420, pitch: -22, heading: 280, dur: 4, hold: 4600,
+      title: 'أبو الهول',
+      text: 'أبو الهول قاعد بيحرس الهضبة من آلاف السنين، جسمه أسد ووشه وش خوفو. طوله ٧٣ متر، ومنحوت من صخرة واحدة.' }
+  ]},
+  canal: { name: 'قناة السويس', steps: [
+    { lon: 32.36, lat: 30.40, h: 150000, pitch: -72, heading: 0, dur: 6, hold: 4600,
+      title: 'قناة السويس',
+      text: 'قناة السويس بتربط البحر المتوسط بالبحر الأحمر، وطولها ١٩٣ كيلومتر. حوالي ١٢٪ من التجارة العالمية بتعدي منها.' },
+    { lon: 32.3010, lat: 31.2600, h: 4000, pitch: -45, heading: 0, dur: 5, hold: 4200,
+      title: 'بورسعيد',
+      text: 'من هنا القناة بتبدأ عند بورسعيد. السفن بتدخل من البحر المتوسط وتستنى دورها في الميناء قبل ما تبدأ الرحلة.' },
+    { lon: 32.2710, lat: 30.5900, h: 9000, pitch: -55, heading: 0, dur: 5, hold: 4200,
+      title: 'الإسماعيلية والبحيرات المرة',
+      text: 'في النص القناة بتعدي على الإسماعيلية والبحيرات المرة، ودي المنطقة اللي بتسمح للسفن الكبيرة إنها تعدي في نفس الوقت.' },
+    { lon: 32.5500, lat: 29.9700, h: 5000, pitch: -45, heading: 0, dur: 5, hold: 4200,
+      title: 'السويس',
+      text: 'وهنا النهاية عند السويس على البحر الأحمر. من المتوسط للأحمر في أقل من يوم، ومن غير ما تلف حوالين أفريقيا.' }
+  ]},
+  aswan: { name: 'السد العالي وأسوان', steps: [
+    { lon: 32.8770, lat: 23.9710, h: 2600, pitch: -38, heading: 0, dur: 5, hold: 4600,
+      title: 'السد العالي',
+      text: 'ده السد العالي في أسوان، اتبنى في الستينات وطول جسمه ٣٨٣٠ متر. من غيره كان فيضان النيل بيغرق الأرض كل سنة.' },
+    { lon: 32.9000, lat: 23.6000, h: 26000, pitch: -62, heading: 0, dur: 6, hold: 4600,
+      title: 'بحيرة ناصر',
+      text: 'ورا السد أكبر بحيرة صناعية في العالم، بحيرة ناصر، طولها حوالي ٥٠٠ كيلومتر وبتوصل للسودان.' },
+    { lon: 32.8840, lat: 24.0250, h: 900, pitch: -25, heading: 300, dur: 4, hold: 4200,
+      title: 'معبد فيلة',
+      text: 'على الجزيرة جنب السد، معبد فيلة اللي اتنقل حجر حجر عشان مية الغرق ما توصلهوش. من أجمل معابد مصر.' }
+  ]}
+};
+
+var tour = { key: null, i: 0, timer: null, flying: false, sound: false, card: null };
+
+function arVoice() {
+  if (!window.speechSynthesis || !speechSynthesis.getVoices) return null;
+  var vs = speechSynthesis.getVoices() || [];
+  for (var i = 0; i < vs.length; i++) { if (/^ar/i.test(vs[i].lang)) return vs[i]; }
+  return null;
+}
+if (window.speechSynthesis && speechSynthesis.addEventListener) {
+  speechSynthesis.addEventListener('voiceschanged', function () { if (!tour.key) tour.sound = !!arVoice(); });
+}
+
+function renderTourList() {
+  var body = el('panel-body');
+  var keys = Object.keys(TOURS);
+  var html = '<p class="hint">الجولة بتحرّك الكاميرا لوحدها وبتشرح بالعربي على الشاشة.</p>';
+  html += keys.map(function (k) {
+    var t = TOURS[k];
+    return '<div class="item"><div class="t"><span>' + t.name + '</span>' +
+      '<div class="meta">' + t.steps.length + ' محطات</div></div>' +
+      '<button class="btn-tour" data-tour="' + k + '" type="button">يلا نطير</button></div>';
+  }).join('');
+  html += '<p class="hint">' + (arVoice() ? 'فيه صوت عربي على الجهاز، الجولة هتتكلم كمان.' : 'الجهاز مفيهوش صوت عربي، الشرح مكتوب على الشاشة.') + '</p>';
+  body.innerHTML = html;
+  Array.prototype.forEach.call(body.querySelectorAll('.btn-tour'), function (b) {
+    b.addEventListener('click', function () { startTour(b.dataset.tour); });
+  });
+}
+
+function tourCard() {
+  if (tour.card) return tour.card;
+  var d = document.createElement('div');
+  d.className = 'tourcard';
+  d.setAttribute('role', 'status');
+  d.setAttribute('aria-live', 'polite');
+  d.hidden = true;
+  document.body.appendChild(d);
+  tour.card = d;
+  return d;
+}
+
+function paintCard(t, s, idx) {
+  var c = tourCard();
+  var dots = t.steps.map(function (_, i) { return '<span class="dot' + (i === idx ? ' on' : '') + '"></span>'; }).join('');
+  c.innerHTML = '<h3>' + t.name + ' · ' + s.title + '</h3><p>' + s.text + '</p>' +
+    '<div class="row"><div class="dots">' + dots + '</div>' +
+    '<button class="t-sound" type="button">' + (tour.sound ? 'الصوت شغال' : 'تشغيل الصوت') + '</button>' +
+    '<button class="t-stop" type="button">توقف</button></div>';
+  c.hidden = false;
+  c.querySelector('.t-stop').addEventListener('click', function () { stopTour(); });
+  c.querySelector('.t-sound').addEventListener('click', function () {
+    tour.sound = !tour.sound;
+    if (!tour.sound) { try { speechSynthesis.cancel(); } catch (e) {} }
+    else { speakText(s.text); }
+    paintCard(t, s, idx);
+  });
+}
+
+function speakText(text) {
+  if (!tour.sound || !window.speechSynthesis) return;
+  try {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ar-EG';
+    var v = arVoice();
+    if (v) u.voice = v;
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+function startTour(key) {
+  if (!TOURS[key]) return;
+  stopTour();
+  tour.key = key;
+  tour.i = 0;
+  tour.sound = !!arVoice();
+  var chip = document.querySelector('.chip[data-layer="tour"]');
+  if (chip) chip.classList.add('active');
+  closePanel();
+  if (!state.active.sat) {
+    state.active.sat = true;
+    var sc = document.querySelector('.chip[data-layer="sat"]');
+    if (sc) sc.classList.add('active');
+    toggleSatellite(true);
+  }
+  showTourStep();
+}
+
+function showTourStep() {
+  var t = TOURS[tour.key];
+  if (!t) return;
+  var s = t.steps[tour.i];
+  if (!s) { stopTour(); return; }
+  paintCard(t, s, tour.i);
+  speakText(s.text);
+  setStatus('جولة ' + t.name + ' — محطة ' + (tour.i + 1) + ' من ' + t.steps.length);
+  tour.flying = true;
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.h),
+    orientation: {
+      heading: Cesium.Math.toRadians(s.heading || 0),
+      pitch: Cesium.Math.toRadians(s.pitch || -50),
+      roll: 0
+    },
+    duration: s.dur || 5,
+    complete: function () {
+      tour.flying = false;
+      if (!tour.key) return;
+      clearTimeout(tour.timer);
+      tour.timer = setTimeout(function () {
+        if (!tour.key) return;
+        tour.i++;
+        if (tour.i < TOURS[tour.key].steps.length) showTourStep();
+        else { setStatus('خلصت جولة ' + TOURS[tour.key].name); stopTour(); }
+      }, s.hold || 4000);
+    },
+    cancel: function () { tour.flying = false; if (tour.key) stopTour(); }
+  });
+}
+
+function stopTour() {
+  clearTimeout(tour.timer);
+  tour.timer = null;
+  tour.key = null;
+  tour.flying = false;
+  if (tour.card) tour.card.hidden = true;
+  var chip = document.querySelector('.chip[data-layer="tour"]');
+  if (chip) chip.classList.remove('active');
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+}

@@ -134,3 +134,20 @@ body{
 .cesium-widget-credits{opacity:.75}
 .cesium-viewer-toolbar,.cesium-viewer-animationContainer,.cesium-viewer-timelineContainer{display:none!important}
 .cesium-performanceDisplay-defaultContainer{display:none!important}
+
+.btn-tour{font:inherit;font-size:12px;padding:6px 11px;border-radius:9px;border:1px solid rgba(20,184,182,.45);background:rgba(20,184,182,.16);color:#dff7f6;cursor:pointer;white-space:nowrap}
+.btn-tour:hover{background:rgba(20,184,182,.3)}
+.tourcard{position:fixed;z-index:22;bottom:24px;inset-inline:0;margin-inline:auto;width:min(560px,92vw);
+  background:linear-gradient(180deg,rgba(10,18,30,.97),rgba(8,14,24,.97));
+  border:1px solid rgba(20,184,182,.38);border-radius:16px;padding:14px 16px 12px;
+  box-shadow:0 18px 50px rgba(0,0,0,.55);direction:rtl;text-align:start}
+.tourcard h3{margin:0 0 7px;font-size:15.5px;color:#7ff0ea;font-weight:700}
+.tourcard p{margin:0;font-size:13.5px;line-height:1.9;color:#dce7f1}
+.tourcard .row{display:flex;align-items:center;gap:8px;margin-top:11px}
+.tourcard .dots{display:flex;gap:5px;flex:1;align-items:center}
+.tourcard .dot{width:6px;height:6px;border-radius:50%;background:rgba(148,163,184,.35)}
+.tourcard .dot.on{background:#14b8b6;width:18px;border-radius:3px}
+.tourcard button{font:inherit;font-size:12px;padding:6px 10px;border-radius:9px;border:1px solid rgba(148,163,184,.3);background:rgba(255,255,255,.07);color:#e8f1f8;cursor:pointer}
+.tourcard button:hover{background:rgba(20,184,182,.2)}
+@media (max-width:720px){.tourcard{bottom:calc(64px + env(safe-area-inset-bottom));width:calc(100vw - 16px);padding:12px 13px 10px}
+  .tourcard p{font-size:13px;line-height:1.85}}
