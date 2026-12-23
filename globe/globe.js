@@ -107,7 +107,7 @@ function initViewer() {
   viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, 14000000) });
   var center = Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, 0);
   viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(center, 780000), {
-    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-52), 3200000),
+    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-50), 2750000),
     duration: 3.2
   });
 
@@ -137,7 +137,7 @@ function initViewer() {
 /* ---------------- المحافظات والحدود ---------------- */
 function addGovernorates() {
   return Cesium.GeoJsonDataSource.load(BASE + 'data/governorates.geojson', {
-    clampToGround: true,
+    clampToGround: false,
     fill: Cesium.Color.fromCssColorString('#0ea5a4').withAlpha(0.22),
     stroke: Cesium.Color.fromCssColorString('#5eead4').withAlpha(0.9),
     strokeWidth: 2
@@ -159,10 +159,9 @@ function addGovernorates() {
         outlineColor: Cesium.Color.fromCssColorString('#04211f'),
         outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         pixelOffset: new Cesium.Cartesian2(0, 0),
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 1600000),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 5200000),
         scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.0, 1.6e6, 0.75),
         showBackground: true,
         backgroundColor: Cesium.Color.fromCssColorString('#04211f').withAlpha(0.55),
@@ -175,7 +174,7 @@ function addGovernorates() {
   });
 
   Cesium.GeoJsonDataSource.load(BASE + 'data/egypt-border.geojson', {
-    clampToGround: true,
+    clampToGround: false,
     fill: Cesium.Color.TRANSPARENT,
     stroke: Cesium.Color.fromCssColorString('#f59e0b'),
     strokeWidth: 4
