@@ -1,0 +1,17 @@
+{
+  "name": "عين مصر — خريطة حيّة",
+  "short_name": "عين مصر",
+  "description": "خريطة مصر: الحدود والمحافظات، مباني ثلاثية الأبعاد، طيران، زلازل، طقس وأخبار.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    { "src": "icon-192-bg.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512-bg.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
