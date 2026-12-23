@@ -138,7 +138,7 @@ function initViewer() {
 function addGovernorates() {
   return Cesium.GeoJsonDataSource.load(BASE + 'data/governorates.geojson', {
     clampToGround: false,
-    fill: Cesium.Color.fromCssColorString('#0ea5a4').withAlpha(0.22),
+    fill: Cesium.Color.fromCssColorString('#0ea5a4').withAlpha(0.14),
     stroke: Cesium.Color.fromCssColorString('#5eead4').withAlpha(0.9),
     strokeWidth: 2
   }).then(function (ds) {
@@ -154,15 +154,15 @@ function addGovernorates() {
       e.position = Cesium.Cartesian3.fromDegrees(lbl[0], lbl[1], 0);
       e.label = {
         text: nameAr,
-        font: '600 15px "Segoe UI", Tahoma, sans-serif',
+        font: '600 12px "Segoe UI", Tahoma, sans-serif',
         fillColor: Cesium.Color.WHITE,
         outlineColor: Cesium.Color.fromCssColorString('#04211f'),
         outlineWidth: 3,
         style: Cesium.LabelStyle.FILL_AND_OUTLINE,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         pixelOffset: new Cesium.Cartesian2(0, 0),
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 5200000),
-        scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.0, 1.6e6, 0.75),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 3600000),
+        scaleByDistance: new Cesium.NearFarScalar(3.0e5, 1.05, 3.4e6, 0.6),
         showBackground: true,
         backgroundColor: Cesium.Color.fromCssColorString('#04211f').withAlpha(0.55),
         backgroundPadding: new Cesium.Cartesian2(6, 3)
