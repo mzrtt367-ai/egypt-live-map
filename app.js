@@ -120,7 +120,19 @@ function onStyleLoad() {
   addQuakeLayer();
   applyAll();
   setStatus('الخريطة جاهزة — دوس على محافظة تشوف بياناتها.');
-  map.fitBounds(EGYPT_BOUNDS, { padding: { top: 60, bottom: 90, left: 20, right: 20 }, duration: 0 });
+  var narrow = window.innerWidth < 720;
+  map.fitBounds(EGYPT_BOUNDS, {
+    padding: narrow ? { top: 70, bottom: 110, left: 4, right: 4 } : { top: 60, bottom: 90, left: 20, right: 20 },
+    duration: 0
+  });
+  if (narrow) map.setZoom(Math.min(map.getZoom() + 0.35, 7));
+  // سيب حقوق المصادر مقفولة على الموبايل
+  setTimeout(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.maplibregl-ctrl-attrib'), function (n) {
+      n.classList.remove('maplibregl-compact-show');
+      n.removeAttribute('open');
+    });
+  }, 400);
   loadLive();
   loadQuakes();
 }

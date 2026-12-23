@@ -119,10 +119,10 @@ body{
 @media (max-width:720px){
   .brand-s{display:none}
   .searchwrap{max-width:none}
-  .chips{bottom:0;inset-inline:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  .chips{bottom:0;inset-inline:0;padding:8px 10px calc(14px + env(safe-area-inset-bottom));
     background:linear-gradient(0deg,rgba(6,11,20,.95),rgba(6,11,20,.55) 70%,transparent)}
   .panel{bottom:calc(56px + env(safe-area-inset-bottom));inset-inline:8px;max-height:58vh;border-radius:16px}
-  .status{bottom:calc(62px + env(safe-area-inset-bottom));inset-inline-end:10px;max-width:calc(100vw - 20px)}
+  .status{bottom:calc(76px + env(safe-area-inset-bottom));inset-inline-end:10px;max-width:calc(100vw - 20px)}
   .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:56px}
 }
 @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
