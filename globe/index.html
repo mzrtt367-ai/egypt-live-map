@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.121.0/Build/Cesium/Widgets/widgets.css">
-<link rel="stylesheet" href="globe.css?v=24">
+<link rel="stylesheet" href="globe.css?v=25">
 </head>
 <body>
 <div id="cesium"></div>
@@ -30,6 +30,8 @@
 </header>
 
 <nav class="chips" id="chips" aria-label="الطبقات">
+  <button class="chip act" data-layer="loc" type="button">◎ أنا فين</button>
+  <button class="chip act" data-layer="walk" type="button">🚶 امشي</button>
   <!-- tour chip hidden until camera framing is verified -->
   <button class="chip active" data-layer="gov" type="button">المحافظات</button>
   <button class="chip active" data-layer="b3d" type="button">مباني 3D</button>
@@ -53,6 +55,6 @@
 
 <script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.121.0/Build/Cesium/';</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.121.0/Build/Cesium/Cesium.js"></script>
-<script src="globe.js?v=24"></script>
+<script src="globe.js?v=25"></script>
 </body>
 </html>

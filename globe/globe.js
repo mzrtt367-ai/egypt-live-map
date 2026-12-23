@@ -49,7 +49,7 @@ var state = {
   rainOn: false
 };
 
-var viewer, flightsDS, quakesDS, buildingsDS, govDS, borderDS, satLayer, baseLayer;
+var viewer, flightsDS, quakesDS, buildingsDS, govDS, borderDS, satLayer, baseLayer, s2Layer;
 
 function el(id) { return document.getElementById(id); }
 function setStatus(t) { el('status').textContent = t; }
@@ -640,7 +640,7 @@ function toggleSatellite(on) {
 }
 
 /* ---------------- اللوحة والشرائح ---------------- */
-var TITLES = { flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار', rain: 'المطر الآن', tour: 'جولات في مصر' };
+var TITLES = { loc: 'أنا فين', flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار', rain: 'المطر الآن', tour: 'جولات في مصر' };
 
 function openPanel(key) {
   state.panel = key;
@@ -659,6 +659,8 @@ function initChips() {
   Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (btn) {
     btn.addEventListener('click', function () {
       var key = btn.dataset.layer;
+      if (key === 'loc') { locateMe(); return; }
+      if (key === 'walk') { toggleWalk(); return; }
       if (key === 'tour') {
         if (tour.key) { stopTour(); }
         else { openPanel('tour'); }
@@ -727,6 +729,339 @@ function flyTo(lat, lon, height) {
     orientation: { heading: 0, pitch: Cesium.Math.toRadians(-55), roll: 0 },
     duration: 2.4
   });
+}
+
+
+/* ---------------- أنا فين (تحديد موقعي) ---------------- */
+var locDS = null, myPos = null, locBusy = false;
+
+function esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function ensureLocDS() {
+  if (!locDS) { locDS = new Cesium.CustomDataSource('loc'); viewer.dataSources.add(locDS); }
+  return locDS;
+}
+
+function drawMe(lat, lon, acc) {
+  var ds = ensureLocDS();
+  ds.entities.removeAll();
+  ds.entities.add({
+    position: Cesium.Cartesian3.fromDegrees(lon, lat),
+    ellipse: {
+      semiMajorAxis: acc, semiMinorAxis: acc,
+      material: Cesium.Color.fromCssColorString('#14b8b6').withAlpha(0.20),
+      outline: true, outlineColor: Cesium.Color.fromCssColorString('#14b8b6').withAlpha(0.9),
+      height: 0
+    },
+    point: {
+      pixelSize: 13, color: Cesium.Color.WHITE,
+      outlineColor: Cesium.Color.fromCssColorString('#0b7f7e'), outlineWidth: 4,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY
+    },
+    label: {
+      text: 'إنت هنا', font: '700 14px "Segoe UI",Tahoma,sans-serif', fillColor: Cesium.Color.WHITE,
+      showBackground: true, backgroundColor: Cesium.Color.fromCssColorString('#0b7f7e').withAlpha(0.92),
+      verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -18),
+      disableDepthTestDistance: Number.POSITIVE_INFINITY
+    }
+  });
+}
+
+function locateMe() {
+  if (locBusy) return;
+  if (!navigator.geolocation) { setStatus('جهازك أو المتصفح مش بيدعم تحديد الموقع.'); return; }
+  locBusy = true;
+  var b = el('locate');
+  if (b) b.classList.add('busy');
+  setStatus('بحدد مكانك… لو المتصفح سألك، اضغط "السماح".');
+  navigator.geolocation.getCurrentPosition(gotPos, locFail, {
+    enableHighAccuracy: true, timeout: 15000, maximumAge: 30000
+  });
+}
+
+function locFail(e) {
+  locBusy = false;
+  var b = el('locate');
+  if (b) b.classList.remove('busy');
+  var msg;
+  if (e && e.code === 1) msg = 'إنت رفضت إذن الموقع. اضغط على علامة القفل جنب عنوان الموقع في المتصفح، اسمح بالموقع، وجرّب تاني.';
+  else if (e && e.code === 2) msg = 'مش قادر أحدد مكانك دلوقتي — إشارة الموقع ضعيفة أو مقفولة. جرّب في مكان مفتوح أو بعد شوية.';
+  else if (e && e.code === 3) msg = 'تحديد الموقع خد وقت أطول من اللازم. جرّب تاني.';
+  else msg = 'حصلت مشكلة وأنا بحدد مكانك. جرّب تاني.';
+  setStatus(msg);
+  openLocPanel(null, msg);
+}
+
+function gotPos(p) {
+  locBusy = false;
+  var b = el('locate');
+  if (b) { b.classList.remove('busy'); b.classList.add('active'); }
+  var lat = p.coords.latitude, lon = p.coords.longitude;
+  var acc = Math.max(8, Math.round(p.coords.accuracy || 30));
+  myPos = { lat: lat, lon: lon, acc: acc };
+  drawMe(lat, lon, acc);
+  if (!state.active.sat) {
+    state.active.sat = true;
+    var sc = document.querySelector('.chip[data-layer="sat"]');
+    if (sc) sc.classList.add('active');
+    toggleSatellite(true);
+  }
+  var range = Math.max(700, Math.min(7000, acc * 5));
+  viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon, lat, 0), 25), {
+    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-62), range),
+    duration: 3.0
+  });
+  setStatus('لقيتك — بدوّر على العنوان بالعربي…');
+  openLocPanel({ lat: lat, lon: lon, acc: acc }, null);
+  reverseGeocode(lat, lon);
+}
+
+function reverseGeocode(lat, lon) {
+  var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=ar&lat=' + lat + '&lon=' + lon;
+  fetch(url, { headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var a = (d && d.address) || {};
+      var info = {
+        lat: lat, lon: lon, acc: myPos ? myPos.acc : null,
+        road: a.road || a.pedestrian || a.footway || a.residential || a.path || a.street || '',
+        hood: a.neighbourhood || a.quarter || a.suburb || a.city_district || a.district || a.hamlet || '',
+        city: a.city || a.town || a.village || a.municipality || a.county || '',
+        gov: a.state || a.governorate || '',
+        near: (d && d.display_name) ? d.display_name : ''
+      };
+      if (state.panel === 'loc') openLocPanel(info, null);
+      setStatus('مكانك ظاهر على الخريطة');
+    })
+    .catch(function () {
+      var info = { lat: lat, lon: lon, acc: myPos ? myPos.acc : null, fail: true };
+      if (state.panel === 'loc') openLocPanel(info, null);
+      setStatus('مكانك ظاهر على الخريطة — العنوان العربي مش متاح دلوقتي');
+    });
+}
+
+function openLocPanel(info, err) {
+  state.panel = 'loc';
+  el('panel').hidden = false;
+  el('panel-title').textContent = 'أنا فين';
+  renderLoc(info, err);
+}
+
+function renderLoc(info, err) {
+  var body = el('panel-body');
+  if (err) { body.innerHTML = '<p class="hint">' + esc(err) + '</p>'; return; }
+  var h = '';
+  function row(k, v) {
+    if (!v) return;
+    h += '<div class="kv"><span>' + k + '</span><b>' + esc(v) + '</b></div>';
+  }
+  row('الشارع', info.road);
+  row('الحي', info.hood);
+  row('المدينة', info.city);
+  row('المحافظة', info.gov);
+  if (!info.road && !info.hood && !info.city) {
+    h += '<p class="hint">' + (info.fail ? 'العنوان العربي مش متاح دلوقتي — جرّب تحدّد موقعك تاني.' : 'مفيش عنوان مفصّل هنا في بيانات الخريطة. إنت على الخريطة تحت العلامة.') + '</p>';
+  }
+  if (info.near && info.road) h += '<p class="hint">' + esc(info.near) + '</p>';
+  h += '<div class="kv"><span>الدقة</span><b>± ' + Math.round(info.acc || 0) + ' متر</b></div>';
+  h += '<div class="kv"><span>الإحداثيات</span><b>' + info.lat.toFixed(5) + ' , ' + info.lon.toFixed(5) + '</b></div>';
+  h += '<div class="locbtns"><button class="btn-tour" id="loc-again" type="button">حدّد تاني</button>' +
+       '<button class="btn-tour" id="loc-walk" type="button">امشي هنا</button></div>';
+  body.innerHTML = h;
+  var a = el('loc-again'); if (a) a.addEventListener('click', locateMe);
+  var w = el('loc-walk'); if (w) w.addEventListener('click', function () { startWalk(info.lat, info.lon); });
+}
+
+
+
+/* ---------------- صور Sentinel-2 النضيفة (للمعالم والجولات) ---------------- */
+function eoxOn(on) {
+  if (on) {
+    if (!s2Layer) {
+      s2Layer = viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({
+        url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg',
+        maximumLevel: 16,
+        credit: 'Sentinel-2 cloudless — EOX'
+      }));
+    }
+    s2Layer.show = true;
+    try { viewer.imageryLayers.raiseToTop(s2Layer); } catch (e) {}
+  } else if (s2Layer) {
+    s2Layer.show = false;
+  }
+}
+
+/* ---------------- وضع المشي (مستوى الشارع) ---------------- */
+var walk = {
+  on: false, lon: 0, lat: 0, eye: 1.7, heading: 0, pitch: -0.06,
+  keys: {}, raf: null, last: 0, bar: null, pad: null, speed: 8, drag: null, moved: true
+};
+var WALK_R = 6378137;
+
+function toggleWalk() { if (walk.on) stopWalk(); else startWalk(); }
+
+function currentTarget() {
+  var w = viewer.canvas.clientWidth, h = viewer.canvas.clientHeight;
+  var p = viewer.camera.pickEllipsoid(new Cesium.Cartesian2(w / 2, h / 2), Cesium.Ellipsoid.WGS84);
+  if (p) {
+    var cg = Cesium.Cartographic.fromCartesian(p);
+    return { lon: Cesium.Math.toDegrees(cg.longitude), lat: Cesium.Math.toDegrees(cg.latitude) };
+  }
+  var pc = viewer.camera.positionCartographic;
+  return { lon: Cesium.Math.toDegrees(pc.longitude), lat: Cesium.Math.toDegrees(pc.latitude) };
+}
+
+function walkApply() {
+  var dest = Cesium.Cartesian3.fromDegrees(walk.lon, walk.lat, walk.eye);
+  viewer.camera.setView({
+    destination: dest,
+    orientation: { heading: walk.heading, pitch: walk.pitch, roll: 0 }
+  });
+  walk.moved = false;
+}
+
+function walkStep(ts) {
+  if (!walk.on) return;
+  var dt = walk.last ? Math.min(0.1, (ts - walk.last) / 1000) : 0.016;
+  walk.last = ts;
+  var f = 0, r = 0;
+  var k = walk.keys;
+  if (k['w'] || k['arrowup']) f += 1;
+  if (k['s'] || k['arrowdown']) f -= 1;
+  if (k['a'] || k['arrowleft']) r -= 1;
+  if (k['d'] || k['arrowright']) r += 1;
+  if (f || r) {
+    var sp = walk.speed * dt;
+    var hl = walk.heading;
+    var dNorth = (Math.cos(hl) * f + Math.cos(hl + Math.PI / 2) * r) * sp;
+    var dEast = (Math.sin(hl) * f + Math.sin(hl + Math.PI / 2) * r) * sp;
+    walk.lat += dNorth / WALK_R * 180 / Math.PI;
+    var cosLat = Math.cos(walk.lat * Math.PI / 180) || 0.2;
+    walk.lon += dEast / (WALK_R * cosLat) * 180 / Math.PI;
+    walk.moved = true;
+  }
+  if (walk.moved) walkApply();
+  walk.raf = requestAnimationFrame(walkStep);
+}
+
+function walkUI(show) {
+  if (show) {
+    if (!walk.bar) {
+      var bar = document.createElement('div');
+      bar.className = 'walkbar';
+      bar.innerHTML = '<span class="wb-t">وضع المشي — إنت واقف في الشارع</span>' +
+        '<button class="wb-x" type="button">خروج</button>';
+      document.body.appendChild(bar);
+      bar.querySelector('.wb-x').addEventListener('click', stopWalk);
+      walk.bar = bar;
+
+      var pad = document.createElement('div');
+      pad.className = 'walkpad';
+      pad.innerHTML =
+        '<button data-mv="w" class="wpb up" type="button" aria-label="قدّم">▲</button>' +
+        '<button data-mv="a" class="wpb left" type="button" aria-label="شمال">◀</button>' +
+        '<button data-mv="d" class="wpb right" type="button" aria-label="يمين">▶</button>' +
+        '<button data-mv="s" class="wpb down" type="button" aria-label="رجوع">▼</button>';
+      document.body.appendChild(pad);
+      Array.prototype.forEach.call(pad.querySelectorAll('.wpb'), function (b) {
+        var mv = b.dataset.mv;
+        function on(e) { e.preventDefault(); walk.keys[mv] = true; walk.moved = true; }
+        function off(e) { if (e) e.preventDefault(); walk.keys[mv] = false; }
+        b.addEventListener('pointerdown', on);
+        b.addEventListener('pointerup', off);
+        b.addEventListener('pointerleave', off);
+        b.addEventListener('pointercancel', off);
+      });
+      walk.pad = pad;
+    }
+    walk.bar.hidden = false;
+    walk.pad.hidden = false;
+  } else {
+    if (walk.bar) walk.bar.hidden = true;
+    if (walk.pad) walk.pad.hidden = true;
+  }
+}
+
+function startWalk(lat, lon) {
+  if (walk.on) stopWalk();
+  var t = (lat != null && lon != null) ? { lat: lat, lon: lon } : currentTarget();
+  walk.on = true;
+  walk.lat = t.lat; walk.lon = t.lon;
+  walk.heading = 0; walk.pitch = Cesium.Math.toRadians(-4);
+  walk.keys = {};
+  walk.last = 0;
+  closePanel();
+  if (!state.active.sat) {
+    state.active.sat = true;
+    var sc = document.querySelector('.chip[data-layer="sat"]');
+    if (sc) sc.classList.add('active');
+    toggleSatellite(true);
+  }
+  var wc = document.querySelector('.chip[data-layer="walk"]');
+  if (wc) wc.classList.add('active');
+  viewer.scene.screenSpaceCameraController.enableInputs = false;
+  document.body.classList.add('walking');
+  walkUI(true);
+  walk.moved = true;
+  walkApply();
+  if (walk.raf) cancelAnimationFrame(walk.raf);
+  walk.raf = requestAnimationFrame(walkStep);
+  setStatus('وضع المشي — اسحب على الشاشة تبص حواليك، W/A/S/D أو الأسهم للمشي');
+  document.addEventListener('keydown', walkKeyDown);
+  document.addEventListener('keyup', walkKeyUp);
+  viewer.canvas.addEventListener('pointerdown', walkPointerDown);
+  viewer.canvas.addEventListener('pointermove', walkPointerMove);
+  viewer.canvas.addEventListener('pointerup', walkPointerUp);
+}
+
+function walkKeyDown(e) {
+  var k = (e.key || '').toLowerCase();
+  if (k === 'escape') { stopWalk(); return; }
+  if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.indexOf('arrow') === 0) {
+    walk.keys[k] = true; walk.moved = true; e.preventDefault();
+  }
+}
+function walkKeyUp(e) {
+  var k = (e.key || '').toLowerCase();
+  if (walk.keys[k] !== undefined) { walk.keys[k] = false; e.preventDefault(); }
+}
+function walkPointerDown(e) {
+  walk.drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+}
+function walkPointerMove(e) {
+  if (!walk.drag || walk.drag.id !== e.pointerId) return;
+  var dx = e.clientX - walk.drag.x, dy = e.clientY - walk.drag.y;
+  walk.drag.x = e.clientX; walk.drag.y = e.clientY;
+  walk.heading -= dx * 0.0035;
+  walk.pitch = Math.max(Cesium.Math.toRadians(-70), Math.min(Cesium.Math.toRadians(60), walk.pitch + dy * 0.0030));
+  walk.moved = true;
+}
+function walkPointerUp() { walk.drag = null; }
+
+function stopWalk() {
+  if (!walk.on) return;
+  walk.on = false;
+  if (walk.raf) { cancelAnimationFrame(walk.raf); walk.raf = null; }
+  walkUI(false);
+  document.body.classList.remove('walking');
+  document.removeEventListener('keydown', walkKeyDown);
+  document.removeEventListener('keyup', walkKeyUp);
+  viewer.canvas.removeEventListener('pointerdown', walkPointerDown);
+  viewer.canvas.removeEventListener('pointermove', walkPointerMove);
+  viewer.canvas.removeEventListener('pointerup', walkPointerUp);
+  viewer.scene.screenSpaceCameraController.enableInputs = true;
+  var wc = document.querySelector('.chip[data-layer="walk"]');
+  if (wc) wc.classList.remove('active');
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(walk.lon, walk.lat, 900),
+    orientation: { heading: walk.heading, pitch: Cesium.Math.toRadians(-55), roll: 0 },
+    duration: 1.8
+  });
+  setStatus('رجعت للخريطة العادية');
 }
 
 /* ---------------- تشغيل ---------------- */
@@ -864,6 +1199,7 @@ function startTour(key) {
     if (sc) sc.classList.add('active');
     toggleSatellite(true);
   }
+  eoxOn(true);
   showTourStep();
 }
 
@@ -907,5 +1243,6 @@ function stopTour() {
   if (tour.card) tour.card.hidden = true;
   var chip = document.querySelector('.chip[data-layer="tour"]');
   if (chip) chip.classList.remove('active');
+  eoxOn(false);
   try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
 }

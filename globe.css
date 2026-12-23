@@ -151,3 +151,36 @@ body{
 .tourcard button:hover{background:rgba(20,184,182,.2)}
 @media (max-width:720px){.tourcard{bottom:calc(64px + env(safe-area-inset-bottom));width:calc(100vw - 16px);padding:12px 13px 10px}
   .tourcard p{font-size:13px;line-height:1.85}}
+
+/* «أنا فين» + وضع المشي */
+.chip.act{background:linear-gradient(180deg,#12b3b0,#0b7f7e);border-color:rgba(20,184,182,.7);color:#03211f;font-weight:700}
+.chip.act:hover{background:#16c4c0;color:#03211f}
+.chip.act.active{background:#7ff0ea;border-color:#7ff0ea;color:#03211f}
+.chip.act.busy{opacity:.7}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(148,163,184,.12);font-size:13px}
+.kv:last-of-type{border-bottom:0}
+.kv span{color:var(--muted)}
+.kv b{color:#fff;font-weight:600;text-align:end}
+.locbtns{display:flex;gap:8px;margin-top:12px}
+.walkbar{position:fixed;z-index:24;top:calc(58px + env(safe-area-inset-top));inset-inline:0;margin-inline:auto;width:max-content;max-width:94vw;
+  display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:999px;
+  background:rgba(9,16,28,.94);border:1px solid rgba(20,184,182,.5);box-shadow:0 12px 30px rgba(0,0,0,.5);direction:rtl}
+.walkbar[hidden]{display:none}
+.walkbar .wb-t{font-size:12.5px;color:#d9f6f4}
+.walkbar .wb-x{font:inherit;font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:999px;border:0;
+  background:#f59e0b;color:#241503;cursor:pointer}
+.walkpad{position:fixed;z-index:24;bottom:calc(18px + env(safe-area-inset-bottom));inset-inline-end:14px;
+  width:150px;height:150px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:6px;
+  direction:ltr;touch-action:none}
+.walkpad[hidden]{display:none}
+.wpb{font:inherit;font-size:17px;border-radius:14px;border:1px solid rgba(148,163,184,.35);
+  background:rgba(10,18,30,.85);color:#dbeafe;backdrop-filter:blur(6px);cursor:pointer;touch-action:none}
+.wpb:active{background:rgba(20,184,182,.45);color:#fff}
+.wpb.up{grid-area:1/2};.wpb.left{grid-area:2/1};.wpb.right{grid-area:2/3};.wpb.down{grid-area:3/2}
+body.walking .chips{display:none}
+body.walking .status{bottom:calc(14px + env(safe-area-inset-bottom));inset-inline-end:auto;inset-inline-start:12px;max-width:52vw}
+@media (min-width:721px){
+  .walkbar{top:auto;bottom:24px;inset-inline-end:auto;inset-inline-start:12px;margin-inline:0}
+  .walkpad{width:132px;height:132px;opacity:.92}
+}
+@media (pointer:fine){ .walkpad{opacity:.75} }
