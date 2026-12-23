@@ -28,9 +28,7 @@ var WMO = {
   95: 'عاصفة رعدية', 96: 'عاصفة رعدية مع برَد', 99: 'عاصفة رعدية شديدة'
 };
 
-var PLANE_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 1.6 13.7 9 22 13.2v1.9l-8.2-1.7-.6 5.1 2.7 2v1.6L12 21.4l-3.9 .7v-1.6l2.7-2-.6-5.1L2 15.1v-1.9L10.3 9z" fill="#ffffff"/></svg>'
-);
+var PLANE_SVG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAAAAAAAAPlDu38AAAAJcEhZcwAAAGAAAABgAPBrQs8AAANuSURBVHja7ZrNbw1RGMafVxVVHxEqIYhYSLBAibZXEXIXbOz8C/4F/gS2djYWLCTddiNpU5FUwqI78ZEGiQpC2tRnUe3P4hxaYy5z587M6f14kklu5uOd53nOe849854jtdBCCy0EArAD2B6Sw7LAHpT80TIgFJYvAQMIzCEMgE5g1h9rQvEI2QWOyGXgckmHm9GAUoXfTWNAX4XfjQ/AgEkWMAWE/kcq1IC9/I09IbiEcr2U8FzDGtCX8FxjAngU0wUehuZVlPiNwHyMAfPApqL5hOgCJUkWc94k9TaDAX0przWMAaWU13KB1R4iOYB2SdOSVle4ZUbSejObLYpT0Rlw4B/iJalD0v4iCRVtQJIUL7QbNL0BhQKY4P94GZpnHsJ7gKEE4n9hFDgemncWwvcBAxVmfkkwBHSH1pFG+E7gKvAjpfDoFHkA2B1aVxLh27zw2QyERzHnjdgVWmec8E3AJWAmB+FRfPMmbwmtW8Ba4ALwvgDhUXzypm8IIbzTC58KIDyKD96IdUUIXwGcB16FVh2Dd7hGWZWH8GXAOeBpaJUJMIFrpNqX/XDl63PAk9CqUuC5N6ItrfgyMBZaRQZ4gGvEZJ/+QD9wJzTrHHAPKEf1WowBWS5Xf5N0X1KbpKNVPntX0pykHkkrsyJkZn9ozvpzeE7SmKTLks5K2mxmJyTdSBHrun92g6Rjki5KGpb0PUvCtY6U85IeSxr15IbMbDrmvtcpYr+WJDOb8fFHJV0GOuWKp2VJ/XLL7O1FGvDMix2WNGJmk0nFpDEgCjP7vOj9wm2u6PWGlCUdVBWZnWQM+CX4rhdcdcECtxPsRZWPbU/5ri5vyFFvSPdindExIM6AZ5Ju+2PEzF5VSyImZrvcgJi0Co2klVlUh4Gtkk5JOinppJmF+ZrETVWT4m1RvIosilYzDqQZM1oGtAxY4ga8yeneujGg6TOg6Q1odYGc7m1IAxorA/z8/FoVj9z0U9j6B64c9TZFBWcKOB+afy3Cu3BLWbVisO6yoYZWr+9syLDV6y8bcmj1QrIhs21ykLiaPCNXXRqWNCjpqxbKWaclrU1EPFLZWeoGLK4j3jKzjxVidGihlFWWdChvAzJDJE2/4La3XAD21hBzF255awC3CvwbofXGkR0HrgBnfEtmHb/Dx74CjGcV9yd2juQDZHrBxgAAAABJRU5ErkJggg==';
 
 var state = {
   live: null,
@@ -106,14 +104,11 @@ function initViewer() {
     })
     .catch(function () { setStatus('الكرة جاهزة — الصور الأساسية مش متاحة.'); });
 
-  viewer.camera.setView({
-    destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, 12000000),
-    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
-  });
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, EGYPT.height),
-    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-86), roll: 0 },
-    duration: 3.0
+  viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, 14000000) });
+  var center = Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, 0);
+  viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(center, 780000), {
+    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-52), 3200000),
+    duration: 3.2
   });
 
   flightsDS = new Cesium.CustomDataSource('flights');
