@@ -950,6 +950,7 @@ function walkStep(ts) {
   if (Math.abs(walk.lat - walkBAnchor.lat) > 0.0014 || Math.abs(walk.lon - walkBAnchor.lon) > 0.0014) {
     walkBAnchor = { lat: walk.lat, lon: walk.lon };
     walkLoadBuildings(walk.lat, walk.lon);
+    walkGround(walk.lat, walk.lon);
   }
   walk.raf = requestAnimationFrame(walkStep);
 }
@@ -1042,6 +1043,46 @@ function walkLoadBuildings(lat, lon, force) {
   }).catch(function () { walkBBusy = false; });
 }
 
+
+/* ---------- أرضية الشارع: صورة عالية الدقة للمنطقة اللي حواليك ---------- */
+var walkImgLayer = null, walkImgKey = null, walkImgBusy = false;
+
+function walkGround(lat, lon, force) {
+  var key = lat.toFixed(2) + ',' + lon.toFixed(2);
+  if (!force && (key === walkImgKey || walkImgBusy)) return;
+  walkImgKey = key;
+  walkImgBusy = true;
+  var half = 0.0055;                                  // ~1.2 km مربع
+  var dLat = half, dLon = half / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  var w = lon - dLon, e = lon + dLon, so = lat - dLat, n = lat + dLat;
+  var url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export' +
+    '?bbox=' + [w, so, e, n].join(',') + '&bboxSR=4326&imageSR=4326&size=2048,2048&format=jpg&f=image';
+  var img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = function () {
+    walkImgBusy = false;
+    if (!walk.on) return;
+    try {
+      var p = new Cesium.SingleTileImageryProvider({
+        url: url,
+        rectangle: Cesium.Rectangle.fromDegrees(w, so, e, n),
+        tileWidth: 2048,
+        tileHeight: 2048
+      });
+      if (walkImgLayer) { viewer.imageryLayers.remove(walkImgLayer, true); walkImgLayer = null; }
+      walkImgLayer = viewer.imageryLayers.addImageryProvider(p);
+      viewer.imageryLayers.raiseToTop(walkImgLayer);
+    } catch (err) { walkImgBusy = false; }
+  };
+  img.onerror = function () { walkImgBusy = false; };
+  img.src = url;
+}
+
+function walkGroundOff() {
+  if (walkImgLayer) { try { viewer.imageryLayers.remove(walkImgLayer, true); } catch (e) {} walkImgLayer = null; }
+  walkImgKey = null;
+}
+
 function startWalk(lat, lon) {
   if (walk.on) stopWalk();
   var t = (lat != null && lon != null) ? { lat: lat, lon: lon } : currentTarget();
@@ -1067,6 +1108,7 @@ function startWalk(lat, lon) {
   walk.moved = true;
   walkApply();
   walkLoadBuildings(walk.lat, walk.lon, true);
+  walkGround(walk.lat, walk.lon, true);
   viewer.scene.globe.depthTestAgainstTerrain = true;
   viewer.scene.fog.enabled = false;
   if (walk.raf) cancelAnimationFrame(walk.raf);
@@ -1120,6 +1162,7 @@ function stopWalk() {
   viewer.scene.globe.depthTestAgainstTerrain = false;
   viewer.scene.fog.enabled = true;
   walkBKey = null;
+  walkGroundOff();
   setTimeout(function () { if (!walk.on) { state.buildingsKey = null; onCameraIdle(); } }, 2200);
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(walk.lon, walk.lat, 900),
