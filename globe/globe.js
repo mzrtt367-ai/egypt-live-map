@@ -741,38 +741,38 @@ setInterval(loadFlights, 5 * 60 * 1000);
 /* ---------------- جولات إرشادية ---------------- */
 var TOURS = {
   pyramids: { name: 'الأهرامات', steps: [
-    { lon: 31.13, lat: 29.98, h: 16000, pitch: -62, heading: 0, dur: 5, hold: 4200,
+    { lon: 31.1320, lat: 29.9760, alt: 60, h: 5200, pitch: -30, heading: 0, dur: 6, hold: 5000,
       title: 'هضبة الجيزة',
       text: 'إحنا فوق هضبة الجيزة. الأهرامات التلاتة اتبنت هنا من حوالي ٤٥٠٠ سنة، وأقدمهم هرم خوفو، الوحيد اللي فضل من عجايب الدنيا السبع القديمة.' },
-    { lon: 31.1320, lat: 29.9792, h: 1500, pitch: -32, heading: 20, dur: 5, hold: 4600,
+    { lon: 31.1320, lat: 29.9792, alt: 70, h: 900, pitch: -20, heading: 45, dur: 5, hold: 5200,
       title: 'هرم خوفو',
       text: 'هرم خوفو كان أعلى مبنى في العالم لمدة ٣٨٠٠ سنة. اتبنى من حوالي ٢.٣ مليون حجر، وأضلاعه متوجهة للشمال بدقة مذهلة.' },
-    { lon: 31.1376, lat: 29.9753, h: 800, pitch: -24, heading: 280, dur: 4, hold: 4600,
+    { lon: 31.1376, lat: 29.9753, alt: 12, h: 280, pitch: -14, heading: 280, dur: 4, hold: 5200,
       title: 'أبو الهول',
       text: 'أبو الهول قاعد بيحرس الهضبة من آلاف السنين، جسمه أسد ووشه وش خوفو. طوله ٧٣ متر، ومنحوت من صخرة واحدة.' }
   ]},
   canal: { name: 'قناة السويس', steps: [
-    { lon: 32.36, lat: 30.40, h: 150000, pitch: -72, heading: 0, dur: 6, hold: 4600,
+    { lon: 32.3600, lat: 30.4000, alt: 0, h: 175000, pitch: -58, heading: 0, dur: 6, hold: 5000,
       title: 'قناة السويس',
       text: 'قناة السويس بتربط البحر المتوسط بالبحر الأحمر، وطولها ١٩٣ كيلومتر. حوالي ١٢٪ من التجارة العالمية بتعدي منها.' },
-    { lon: 32.3010, lat: 31.2600, h: 4000, pitch: -45, heading: 0, dur: 5, hold: 4200,
+    { lon: 32.3010, lat: 31.2600, alt: 0, h: 4200, pitch: -42, heading: 200, dur: 5, hold: 4800,
       title: 'بورسعيد',
       text: 'من هنا القناة بتبدأ عند بورسعيد. السفن بتدخل من البحر المتوسط وتستنى دورها في الميناء قبل ما تبدأ الرحلة.' },
-    { lon: 32.2710, lat: 30.5900, h: 9000, pitch: -55, heading: 0, dur: 5, hold: 4200,
+    { lon: 32.2710, lat: 30.5900, alt: 0, h: 11000, pitch: -46, heading: 180, dur: 5, hold: 4800,
       title: 'الإسماعيلية والبحيرات المرة',
       text: 'في النص القناة بتعدي على الإسماعيلية والبحيرات المرة، ودي المنطقة اللي بتسمح للسفن الكبيرة إنها تعدي في نفس الوقت.' },
-    { lon: 32.5500, lat: 29.9700, h: 5000, pitch: -45, heading: 0, dur: 5, hold: 4200,
+    { lon: 32.5500, lat: 29.9700, alt: 0, h: 5200, pitch: -40, heading: 330, dur: 5, hold: 4800,
       title: 'السويس',
       text: 'وهنا النهاية عند السويس على البحر الأحمر. من المتوسط للأحمر في أقل من يوم، ومن غير ما تلف حوالين أفريقيا.' }
   ]},
   aswan: { name: 'السد العالي وأسوان', steps: [
-    { lon: 32.8770, lat: 23.9710, h: 2600, pitch: -38, heading: 0, dur: 5, hold: 4600,
+    { lon: 32.8773, lat: 23.9711, alt: 30, h: 1500, pitch: -28, heading: 300, dur: 5, hold: 5000,
       title: 'السد العالي',
       text: 'ده السد العالي في أسوان، اتبنى في الستينات وطول جسمه ٣٨٣٠ متر. من غيره كان فيضان النيل بيغرق الأرض كل سنة.' },
-    { lon: 32.9000, lat: 23.6000, h: 26000, pitch: -62, heading: 0, dur: 6, hold: 4600,
+    { lon: 32.9000, lat: 23.6000, alt: 0, h: 42000, pitch: -46, heading: 0, dur: 6, hold: 5000,
       title: 'بحيرة ناصر',
       text: 'ورا السد أكبر بحيرة صناعية في العالم، بحيرة ناصر، طولها حوالي ٥٠٠ كيلومتر وبتوصل للسودان.' },
-    { lon: 32.8840, lat: 24.0250, h: 1100, pitch: -26, heading: 300, dur: 4, hold: 4200,
+    { lon: 32.8841, lat: 24.0254, alt: 18, h: 480, pitch: -18, heading: 250, dur: 4, hold: 4800,
       title: 'معبد فيلة',
       text: 'على الجزيرة جنب السد، معبد فيلة اللي اتنقل حجر حجر عشان مية الغرق ما توصلهوش. من أجمل معابد مصر.' }
   ]}
@@ -876,7 +876,7 @@ function showTourStep() {
   speakText(s.text);
   setStatus('جولة ' + t.name + ' — محطة ' + (tour.i + 1) + ' من ' + t.steps.length);
   tour.flying = true;
-  var tgt = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, 0);
+  var tgt = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.alt || 0);
   viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(tgt, 40), {
     offset: new Cesium.HeadingPitchRange(
       Cesium.Math.toRadians(s.heading || 0),
