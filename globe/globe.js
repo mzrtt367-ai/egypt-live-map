@@ -3,7 +3,8 @@
 'use strict';
 
 var LIVE_URL = 'https://raw.githubusercontent.com/mzrtt367-ai/egypt-live-map/live-data/live.json';
-var EGYPT = { lon: 29.9, lat: 26.6, height: 2100000 };
+var EGYPT = { lon: 29.9, lat: 26.6, height: 1750000 };
+var BASE = /\/globe\/?$/.test(location.pathname) ? '../' : '';
 
 var CITIES = [
   { n: 'القاهرة', lat: 30.044, lon: 31.236 },
@@ -110,8 +111,8 @@ function initViewer() {
     orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
   });
   viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, 24.5, EGYPT.height),
-    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-58), roll: 0 },
+    destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, EGYPT.height),
+    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-86), roll: 0 },
     duration: 3.0
   });
 
@@ -140,7 +141,7 @@ function initViewer() {
 
 /* ---------------- المحافظات والحدود ---------------- */
 function addGovernorates() {
-  return Cesium.GeoJsonDataSource.load('../data/governorates.geojson', {
+  return Cesium.GeoJsonDataSource.load(BASE + 'data/governorates.geojson', {
     clampToGround: true,
     fill: Cesium.Color.fromCssColorString('#0ea5a4').withAlpha(0.22),
     stroke: Cesium.Color.fromCssColorString('#5eead4').withAlpha(0.9),
@@ -166,7 +167,11 @@ function addGovernorates() {
         heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         pixelOffset: new Cesium.Cartesian2(0, 0),
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 2600000)
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 1600000),
+        scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.0, 1.6e6, 0.75),
+        showBackground: true,
+        backgroundColor: Cesium.Color.fromCssColorString('#04211f').withAlpha(0.55),
+        backgroundPadding: new Cesium.Cartesian2(6, 3)
       };
       e.properties.labelpt = new Cesium.ConstantProperty(lbl);
     }
@@ -174,7 +179,7 @@ function addGovernorates() {
     return ds;
   });
 
-  Cesium.GeoJsonDataSource.load('../data/egypt-border.geojson', {
+  Cesium.GeoJsonDataSource.load(BASE + 'data/egypt-border.geojson', {
     clampToGround: true,
     fill: Cesium.Color.TRANSPARENT,
     stroke: Cesium.Color.fromCssColorString('#f59e0b'),
@@ -189,7 +194,7 @@ function addGovernorates() {
 function loadBuildingsData() {
   if (state.buildingsData) return Promise.resolve(state.buildingsData);
   setStatus('بيحمّل بيانات المباني…');
-  return fetch('../data/buildings.json').then(function (r) { return r.json(); }).then(function (d) {
+  return fetch(BASE + 'data/buildings.json').then(function (r) { return r.json(); }).then(function (d) {
     state.buildingsData = d;
     return d;
   });

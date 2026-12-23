@@ -4,20 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1220">
-<title>عين مصر — خريطة مصر الحيّة | Eye of Egypt</title>
-<meta name="description" content="عين مصر — خريطة مصر الحيّة: الحدود والمحافظات، مباني ثلاثية الأبعاد وأماكن من OpenStreetMap، طيران فوق مصر، زلازل، طقس وجودة هواء، وأخبار مصرية.">
+<title>عين مصر — Eye of Egypt</title>
+<meta name="description" content="عين مصر: كرة أرضية ثلاثية الأبعاد لمصر — حدود ومحافظات، مباني مجسّمة في المدن، طيران متحرك، زلازل، طقس وجودة هوا، وأخبار.">
 <meta name="apple-mobile-web-app-title" content="عين مصر">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="favicon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.121.0/Build/Cesium/Widgets/widgets.css">
+<link rel="stylesheet" href="globe.css">
 </head>
 <body>
-<div id="map" aria-label="خريطة مصر"></div>
+<div id="cesium"></div>
 
 <header class="topbar">
   <div class="brand">
@@ -33,9 +31,9 @@
 
 <nav class="chips" id="chips" aria-label="الطبقات">
   <button class="chip active" data-layer="gov" type="button">المحافظات</button>
-  <button class="chip" data-layer="b3d" type="button">مباني 3D</button>
-  <button class="chip" data-layer="sat" type="button">صور فضائية</button>
+  <button class="chip active" data-layer="b3d" type="button">مباني 3D</button>
   <button class="chip" data-layer="flights" type="button">طيران</button>
+  <button class="chip" data-layer="sat" type="button">صور فضائية</button>
   <button class="chip" data-layer="quakes" type="button">زلازل</button>
   <button class="chip" data-layer="weather" type="button">طقس</button>
   <button class="chip" data-layer="news" type="button">أخبار</button>
@@ -49,9 +47,10 @@
   <div id="panel-body" class="panel-body"></div>
 </aside>
 
-<div id="status" class="status">جارٍ التحميل…</div>
+<div id="status" class="status">بيحمّل الكرة الأرضية…</div>
 
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=4"></script>
+<script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.121.0/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.121.0/Build/Cesium/Cesium.js"></script>
+<script src="globe.js"></script>
 </body>
 </html>
