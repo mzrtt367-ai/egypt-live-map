@@ -484,7 +484,7 @@ function loadLive() {
 
 function updateStatus() {
   if (state.liveAt) {
-    setStatus('آخر تحديث للطيران والأخبار: ' + fmtTime(state.liveAt) + ' (' + fmtAgo(state.liveAt) + ')');
+    setStatus('آخر تحديث: ' + fmtTime(state.liveAt) + ' · ' + fmtAgo(state.liveAt));
   }
 }
 
