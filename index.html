@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>مصر — خريطة حيّة</title>
+<meta name="description" content="خريطة مصر الحية: الحدود والمحافظات، مباني ثلاثية الأبعاد وأماكن من OpenStreetMap، طيران فوق مصر، زلازل، طقس وجودة هواء، وأخبار مصرية.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230ea5a4'/%3E%3Cpath d='M9 19h14M11 15h10M13 11h6' stroke='%23052e2b' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="خريطة مصر"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="pulse"></span>
+    <span class="brand-t">مصر</span>
+    <span class="brand-s">خريطة حيّة</span>
+  </div>
+  <div class="searchwrap">
+    <input id="q" type="search" placeholder="دوّر على مكان… مسجد، صيدلية، حي" autocomplete="off" enterkeyhint="search" aria-label="بحث في الأماكن">
+    <ul id="results" class="results" hidden></ul>
+  </div>
+</header>
+
+<nav class="chips" id="chips" aria-label="الطبقات">
+  <button class="chip active" data-layer="gov" type="button">المحافظات</button>
+  <button class="chip" data-layer="b3d" type="button">مباني 3D</button>
+  <button class="chip" data-layer="sat" type="button">صور فضائية</button>
+  <button class="chip" data-layer="flights" type="button">طيران</button>
+  <button class="chip" data-layer="quakes" type="button">زلازل</button>
+  <button class="chip" data-layer="weather" type="button">طقس</button>
+  <button class="chip" data-layer="news" type="button">أخبار</button>
+</nav>
+
+<aside id="panel" class="panel" hidden aria-live="polite">
+  <div class="panel-head">
+    <h2 id="panel-title">—</h2>
+    <button id="panel-close" class="x" type="button" aria-label="إغلاق">×</button>
+  </div>
+  <div id="panel-body" class="panel-body"></div>
+</aside>
+
+<div id="status" class="status">جارٍ التحميل…</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

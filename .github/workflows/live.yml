@@ -1,0 +1,40 @@
+name: تحديث البيانات الحية
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect flights + news
+        run: python3 scripts/build_live.py
+
+      - name: Publish to live-data branch
+        run: |
+          set -e
+          mkdir -p /tmp/pub
+          cp live.json /tmp/pub/live.json
+          cd /tmp/pub
+          git init -q -b live-data
+          git config user.name "egypt-live-map-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add live.json
+          git commit -q -m "live $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" live-data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
