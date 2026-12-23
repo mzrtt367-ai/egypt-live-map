@@ -61,17 +61,31 @@ def nile_path(p):
     return main + " " + " ".join(arms)
 
 
+def bbox_of_path(d):
+    xs, ys = [], []
+    for tok in d.replace("M", " ").replace("L", " ").replace("Z", " ").split():
+        pass
+    import re
+    nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", d)]
+    for i in range(0, len(nums) - 1, 2):
+        xs.append(nums[i]); ys.append(nums[i + 1])
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def build_svg(size=512, box=152, iris_r=112):
     cx, cy = 256, 258
     p = make_projector(box, cx, cy)
     geo = json.load(open(SRC, encoding="utf-8"))
     d_egypt = geometry_to_path(geo["features"][0]["geometry"], p)
     d_nile = nile_path(p)
+    x0, y0, x1, y1 = bbox_of_path(d_egypt)
+    h = y1 - y0
 
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="{size}" height="{size}" role="img" aria-label="عين مصر">
   <title>عين مصر — Eye of Egypt</title>
   <defs>
     <clipPath id="eyeClip"><path d="{EYE_PATH}"/></clipPath>
+    <clipPath id="egClip"><path d="{d_egypt}" clip-rule="evenodd"/></clipPath>
     <mask id="nileMask">
       <rect x="0" y="0" width="512" height="512" fill="#fff"/>
       <path d="{d_nile}" fill="none" stroke="#000" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -79,8 +93,13 @@ def build_svg(size=512, box=152, iris_r=112):
   </defs>
   <g clip-path="url(#eyeClip)">
     <circle cx="{cx}" cy="{cy}" r="{iris_r}" fill="none" stroke="{INK}" stroke-width="10"/>
-    <g fill="{INK}" mask="url(#nileMask)">
-      <path d="{d_egypt}" fill-rule="evenodd"/>
+    <g clip-path="url(#egClip)">
+      <g mask="url(#nileMask)">
+        <rect x="{x0 - 2}" y="{y0 - 2}" width="{x1 - x0 + 4}" height="{h / 3 + 2}" fill="#CE1126"/>
+        <rect x="{x0 - 2}" y="{y0 + h / 3}" width="{x1 - x0 + 4}" height="{h / 3}" fill="#FFFFFF"/>
+        <rect x="{x0 - 2}" y="{y0 + 2 * h / 3}" width="{x1 - x0 + 4}" height="{h / 3 + 3}" fill="#000000"/>
+      </g>
+      <path d="{d_egypt}" fill="none" stroke="#0B8F8C" stroke-width="2.6"/>
     </g>
   </g>
   <path d="{EYE_PATH}" fill="none" stroke="{INK}" stroke-width="20" stroke-linejoin="round"/>
