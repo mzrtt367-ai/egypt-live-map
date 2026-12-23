@@ -215,9 +215,12 @@ function onCameraIdle() {
       if (a > bestOverlap) { bestOverlap = a; best = c; }
     });
     if (!best || bestOverlap <= 0) return;
-    if (state.buildingsCity === best.name) return;
+    var key = best.name + '|' + west.toFixed(2) + ',' + south.toFixed(2) + ',' + east.toFixed(2) + ',' + north.toFixed(2);
+    if (state.buildingsKey === key) return;
+    state.buildingsKey = key;
     state.buildingsCity = best.name;
-    drawBuildings(best);
+    clearTimeout(state.bTimer);
+    state.bTimer = setTimeout(function () { drawBuildings(best); }, 500);
   });
 }
 
@@ -231,7 +234,7 @@ function drawBuildings(city) {
   var east = rect ? Cesium.Math.toDegrees(rect.east) : city.bbox[3];
   var south = rect ? Cesium.Math.toDegrees(rect.south) : city.bbox[0];
   var north = rect ? Cesium.Math.toDegrees(rect.north) : city.bbox[2];
-  var shown = 0, limit = window.innerWidth < 720 ? 1200 : 2600;
+  var shown = 0, limit = window.innerWidth < 720 ? 1500 : 3200;
   var base = Cesium.Color.fromCssColorString('#7dd3c0');
   for (var i = 0; i < city.items.length && shown < limit; i++) {
     var it = city.items[i];
