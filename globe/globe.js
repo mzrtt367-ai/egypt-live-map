@@ -1,0 +1,592 @@
+/* عين مصر — كرة أرضية ثلاثية الأبعاد لمصر (Cesium)
+   بيانات: OpenStreetMap، Natural Earth، Esri، OpenSky، USGS، Open-Meteo، RSS */
+'use strict';
+
+var LIVE_URL = 'https://raw.githubusercontent.com/mzrtt367-ai/egypt-live-map/live-data/live.json';
+var EGYPT = { lon: 29.9, lat: 26.6, height: 2100000 };
+
+var CITIES = [
+  { n: 'القاهرة', lat: 30.044, lon: 31.236 },
+  { n: 'الجيزة', lat: 30.013, lon: 31.209 },
+  { n: 'الإسكندرية', lat: 31.200, lon: 29.919 },
+  { n: 'المنصورة', lat: 31.043, lon: 31.380 },
+  { n: 'بورسعيد', lat: 31.265, lon: 32.302 },
+  { n: 'الفيوم', lat: 29.308, lon: 30.842 },
+  { n: 'أسيوط', lat: 27.181, lon: 31.183 },
+  { n: 'الأقصر', lat: 25.687, lon: 32.640 },
+  { n: 'أسوان', lat: 24.088, lon: 32.899 },
+  { n: 'الغردقة', lat: 27.257, lon: 33.812 },
+  { n: 'شرم الشيخ', lat: 27.915, lon: 34.330 },
+  { n: 'مرسى مطروح', lat: 31.354, lon: 27.237 }
+];
+
+var WMO = {
+  0: 'صحو', 1: 'صحو إلى حد ما', 2: 'غيوم متفرقة', 3: 'غائم',
+  45: 'شبورة', 48: 'شبورة متجمدة', 51: 'رذاذ خفيف', 53: 'رذاذ', 55: 'رذاذ كثيف',
+  61: 'مطر خفيف', 63: 'مطر', 65: 'مطر غزير', 80: 'زخات مطر', 81: 'زخات مطر', 82: 'زخات غزيرة',
+  95: 'عاصفة رعدية', 96: 'عاصفة رعدية مع برَد', 99: 'عاصفة رعدية شديدة'
+};
+
+var PLANE_SVG = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 1.6 13.7 9 22 13.2v1.9l-8.2-1.7-.6 5.1 2.7 2v1.6L12 21.4l-3.9 .7v-1.6l2.7-2-.6-5.1L2 15.1v-1.9L10.3 9z" fill="#ffffff"/></svg>'
+);
+
+var state = {
+  live: null,
+  liveAt: null,
+  flights: [],
+  quakes: [],
+  active: { gov: true, b3d: true, flights: false, sat: false, quakes: false },
+  panel: null,
+  buildingsData: null,
+  buildingsCity: null,
+  buildingsBusy: false
+};
+
+var viewer, flightsDS, quakesDS, buildingsDS, govDS, borderDS, satLayer, baseLayer;
+
+function el(id) { return document.getElementById(id); }
+function setStatus(t) { el('status').textContent = t; }
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  } catch (e) { return '—'; }
+}
+function fmtAgo(iso) {
+  if (!iso) return '';
+  var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (isNaN(m)) return '';
+  if (m < 1) return 'الآن';
+  if (m < 60) return 'من ' + m + ' دقيقة';
+  return 'من ' + Math.round(m / 60) + ' ساعة';
+}
+function aqiInfo(a) {
+  if (a == null) return { c: '#94a3b8', t: '—', bg: 'rgba(148,163,184,.15)' };
+  if (a <= 50) return { c: '#22c55e', t: 'كويس', bg: 'rgba(34,197,94,.18)' };
+  if (a <= 100) return { c: '#eab308', t: 'مقبول', bg: 'rgba(234,179,8,.18)' };
+  if (a <= 150) return { c: '#f97316', t: 'وحش لحساسين', bg: 'rgba(249,115,22,.18)' };
+  if (a <= 200) return { c: '#ef4444', t: 'غير صحي', bg: 'rgba(239,68,68,.18)' };
+  return { c: '#a855f7', t: 'خطير', bg: 'rgba(168,85,247,.18)' };
+}
+
+/* ---------------- الكرة الأرضية ---------------- */
+function initViewer() {
+  viewer = new Cesium.Viewer('cesium', {
+    baseLayer: false,
+    baseLayerPicker: false,
+    geocoder: false,
+    homeButton: false,
+    sceneModePicker: false,
+    navigationHelpButton: false,
+    animation: false,
+    timeline: false,
+    fullscreenButton: false,
+    infoBox: false,
+    selectionIndicator: false,
+    requestRenderMode: false,
+    terrainProvider: new Cesium.EllipsoidTerrainProvider()
+  });
+
+  var scene = viewer.scene;
+  scene.globe.baseColor = Cesium.Color.fromCssColorString('#0b1220');
+  scene.globe.showGroundAtmosphere = true;
+  scene.skyAtmosphere.show = true;
+  scene.fog.enabled = true;
+  scene.globe.enableLighting = false;
+  viewer.cesiumWidget.creditContainer.style.display = 'none';
+
+  // قاعدة خفيفة: Natural Earth من نفس الـ CDN (من غير أي مفتاح)
+  Cesium.TileMapServiceImageryProvider.fromUrl(Cesium.buildModuleUrl('Assets/Textures/NaturalEarthII'))
+    .then(function (p) {
+      baseLayer = viewer.imageryLayers.addImageryProvider(p);
+      setStatus('الكرة جاهزة — بنجيب الطبقات…');
+    })
+    .catch(function () { setStatus('الكرة جاهزة — الصور الأساسية مش متاحة.'); });
+
+  viewer.camera.setView({
+    destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, EGYPT.lat, 12000000),
+    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
+  });
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(EGYPT.lon, 24.5, EGYPT.height),
+    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-58), roll: 0 },
+    duration: 3.0
+  });
+
+  flightsDS = new Cesium.CustomDataSource('flights');
+  quakesDS = new Cesium.CustomDataSource('quakes');
+  buildingsDS = new Cesium.CustomDataSource('buildings');
+  viewer.dataSources.add(flightsDS);
+  viewer.dataSources.add(quakesDS);
+  viewer.dataSources.add(buildingsDS);
+  flightsDS.show = false;
+  quakesDS.show = false;
+
+  viewer.camera.moveEnd.addEventListener(onCameraIdle);
+  setTimeout(onCameraIdle, 4000);
+
+  var handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+  handler.setInputAction(function (click) {
+    var picked = viewer.scene.pick(click.position);
+    if (picked && picked.id && picked.id.properties && picked.id.properties.name_ar) {
+      var nameAr = picked.id.properties.name_ar.getValue();
+      var lb = picked.id.properties.labelpt ? picked.id.properties.labelpt.getValue() : null;
+      openGovInfo(nameAr, lb);
+    }
+  }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+}
+
+/* ---------------- المحافظات والحدود ---------------- */
+function addGovernorates() {
+  return Cesium.GeoJsonDataSource.load('../data/governorates.geojson', {
+    clampToGround: true,
+    fill: Cesium.Color.fromCssColorString('#0ea5a4').withAlpha(0.22),
+    stroke: Cesium.Color.fromCssColorString('#5eead4').withAlpha(0.9),
+    strokeWidth: 2
+  }).then(function (ds) {
+    govDS = ds;
+    var ents = ds.entities.values;
+    for (var i = 0; i < ents.length; i++) {
+      var e = ents[i];
+      var p = e.properties || {};
+      var nameAr = p.name_ar ? p.name_ar.getValue() : '';
+      var lbl = p.label ? p.label.getValue() : null;
+      if (typeof lbl === 'string') { try { lbl = JSON.parse(lbl); } catch (err) { lbl = null; } }
+      if (!lbl || !nameAr) continue;
+      e.position = Cesium.Cartesian3.fromDegrees(lbl[0], lbl[1], 0);
+      e.label = {
+        text: nameAr,
+        font: '600 15px "Segoe UI", Tahoma, sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.fromCssColorString('#04211f'),
+        outlineWidth: 3,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        pixelOffset: new Cesium.Cartesian2(0, 0),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 2600000)
+      };
+      e.properties.labelpt = new Cesium.ConstantProperty(lbl);
+    }
+    viewer.dataSources.add(ds);
+    return ds;
+  });
+
+  Cesium.GeoJsonDataSource.load('../data/egypt-border.geojson', {
+    clampToGround: true,
+    fill: Cesium.Color.TRANSPARENT,
+    stroke: Cesium.Color.fromCssColorString('#f59e0b'),
+    strokeWidth: 4
+  }).then(function (ds) {
+    borderDS = ds;
+    viewer.dataSources.add(ds);
+  });
+}
+
+/* ---------------- المباني المجسّمة ---------------- */
+function loadBuildingsData() {
+  if (state.buildingsData) return Promise.resolve(state.buildingsData);
+  setStatus('بيحمّل بيانات المباني…');
+  return fetch('../data/buildings.json').then(function (r) { return r.json(); }).then(function (d) {
+    state.buildingsData = d;
+    return d;
+  });
+}
+
+function onCameraIdle() {
+  if (!viewer || !state.active.b3d) return;
+  var h = viewer.camera.positionCartographic.height;
+  if (h > 9000) {
+    if (state.buildingsCity) { buildingsDS.entities.removeAll(); state.buildingsCity = null; }
+    return;
+  }
+  loadBuildingsData().then(function (d) {
+    var rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
+    if (!rect) return;
+    var west = Cesium.Math.toDegrees(rect.west), east = Cesium.Math.toDegrees(rect.east);
+    var south = Cesium.Math.toDegrees(rect.south), north = Cesium.Math.toDegrees(rect.north);
+    var best = null, bestOverlap = 0;
+    d.cities.forEach(function (c) {
+      var b = c.bbox; // s,w,n,e
+      var ow = Math.max(0, Math.min(east, b[3]) - Math.max(west, b[1]));
+      var oh = Math.max(0, Math.min(north, b[2]) - Math.max(south, b[0]));
+      var a = ow * oh;
+      if (a > bestOverlap) { bestOverlap = a; best = c; }
+    });
+    if (!best || bestOverlap <= 0) return;
+    if (state.buildingsCity === best.name) return;
+    state.buildingsCity = best.name;
+    drawBuildings(best);
+  });
+}
+
+function drawBuildings(city) {
+  if (state.buildingsBusy) return;
+  state.buildingsBusy = true;
+  buildingsDS.entities.removeAll();
+  setStatus('بيرسم مباني ' + city.name + '…');
+  var rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
+  var west = rect ? Cesium.Math.toDegrees(rect.west) : city.bbox[1];
+  var east = rect ? Cesium.Math.toDegrees(rect.east) : city.bbox[3];
+  var south = rect ? Cesium.Math.toDegrees(rect.south) : city.bbox[0];
+  var north = rect ? Cesium.Math.toDegrees(rect.north) : city.bbox[2];
+  var shown = 0, limit = window.innerWidth < 720 ? 1200 : 2600;
+  var base = Cesium.Color.fromCssColorString('#7dd3c0');
+  for (var i = 0; i < city.items.length && shown < limit; i++) {
+    var it = city.items[i];
+    var ring = it[1];
+    var lon0 = ring[0], lat0 = ring[1];
+    if (lon0 < west || lon0 > east || lat0 < south || lat0 > north) continue;
+    var pos = [];
+    for (var j = 0; j < ring.length; j += 2) pos.push(ring[j], ring[j + 1]);
+    buildingsDS.entities.add({
+      polygon: {
+        hierarchy: Cesium.Cartesian3.fromDegreesArray(pos),
+        height: 0,
+        extrudedHeight: Math.max(3, it[0]),
+        material: base.withAlpha(0.92),
+        outline: true,
+        outlineColor: Cesium.Color.fromCssColorString('#0f766e').withAlpha(0.55)
+      }
+    });
+    shown++;
+  }
+  state.buildingsBusy = false;
+  setStatus('مباني ' + city.name + ': ' + shown + ' مبنى مجسّم · حرّك الكاميرا تشوف غيره');
+}
+
+/* ---------------- الطيران ---------------- */
+function planePosition(f, timeMs) {
+  var dt = (timeMs - f.t0) / 1000;
+  var d = f.vel * dt;
+  var hd = f.hdg * Math.PI / 180;
+  var lat = f.lat + (d * Math.cos(hd)) / 111320;
+  var lon = f.lon + (d * Math.sin(hd)) / (111320 * Math.cos(f.lat * Math.PI / 180));
+  return Cesium.Cartesian3.fromDegrees(lon, lat, Math.max(200, f.alt));
+}
+
+function loadFlights() {
+  var url = LIVE_URL + '?t=' + Math.floor(Date.now() / 60000);
+  setStatus('بيحمّل الطيران والأخبار…');
+  fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('http ' + r.status);
+    return r.json();
+  }).then(function (d) {
+    state.live = d;
+    state.liveAt = d.generated_at;
+    var t0 = Date.parse(d.generated_at) || Date.now();
+    state.flights = (d.flights || []).filter(function (f) { return !f.gnd; }).map(function (f) {
+      return { c: f.c, lat: f.lat, lon: f.lon, alt: f.alt || 10000, vel: f.vel || 200, hdg: f.hdg || 0, country: f.country, t0: t0 };
+    });
+    buildFlightEntities();
+    setStatus('آخر تحديث: ' + fmtTime(state.liveAt) + ' · ' + state.flights.length + ' رحلة · ' + fmtAgo(state.liveAt));
+    if (state.panel === 'flights') renderFlights();
+    if (state.panel === 'news') renderNews();
+  }).catch(function () {
+    setStatus('الطيران والأخبار مش متاحين دلوقتي — باقي الطبقات شغالة.');
+    if (state.panel === 'flights' || state.panel === 'news') {
+      el('panel-body').innerHTML = '<p class="hint">مش قادر أجيب البيانات الحيّة دلوقتي.</p>';
+    }
+  });
+}
+
+function buildFlightEntities() {
+  flightsDS.entities.removeAll();
+  state.flights.forEach(function (f) {
+    var color = f.alt > 10000 ? '#a855f7' : (f.alt > 5000 ? '#3b82f6' : '#22d3ee');
+    flightsDS.entities.add({
+      position: new Cesium.CallbackProperty(function (time) {
+        return planePosition(f, Date.now());
+      }, false),
+      billboard: {
+        image: PLANE_SVG,
+        width: 26,
+        height: 26,
+        color: Cesium.Color.fromCssColorString(color),
+        alignedAxis: Cesium.Cartesian3.ZERO,
+        rotation: new Cesium.CallbackProperty(function () {
+          return -Cesium.Math.toRadians(f.hdg);
+        }, false),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.5, 6.0e6, 0.6)
+      },
+      label: {
+        text: f.c,
+        font: '11px "Segoe UI", Tahoma, sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.fromCssColorString('#04121f'),
+        outlineWidth: 2,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new Cesium.Cartesian2(0, -18),
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 900000),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      },
+      polyline: {
+        positions: new Cesium.CallbackProperty(function () {
+          var now = Date.now();
+          return [planePosition(f, now), planePosition(f, now + 90000)];
+        }, false),
+        width: 1.4,
+        material: Cesium.Color.fromCssColorString(color).withAlpha(0.55)
+      },
+      description: '<b>' + f.c + '</b><br>الارتفاع ' + Math.round(f.alt) + ' م<br>السرعة ' + Math.round(f.vel * 3.6) + ' كم/س<br>' + (f.country || '')
+    });
+  });
+}
+
+/* ---------------- الزلازل ---------------- */
+function loadQuakes() {
+  var url = 'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson' +
+    '&minlatitude=20&maxlatitude=34&minlongitude=22&maxlongitude=38' +
+    '&starttime=' + new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10) +
+    '&minmagnitude=1.5&orderby=time&limit=200';
+  fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+    state.quakes = (d.features || []).map(function (f) {
+      return {
+        mag: f.properties.mag, place: f.properties.place,
+        time: new Date(f.properties.time).toISOString(),
+        depth: f.geometry.coordinates[2],
+        lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1]
+      };
+    });
+    quakesDS.entities.removeAll();
+    state.quakes.forEach(function (q) {
+      var c = q.mag >= 5 ? '#ef4444' : (q.mag >= 4 ? '#f97316' : '#fbbf24');
+      quakesDS.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(q.lon, q.lat, 0),
+        point: {
+          pixelSize: Math.max(6, (q.mag || 1) * 4),
+          color: Cesium.Color.fromCssColorString(c).withAlpha(0.75),
+          outlineColor: Cesium.Color.WHITE.withAlpha(0.6),
+          outlineWidth: 1,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        description: 'زلزال ' + (q.mag || '') + '<br>' + (q.place || '') + '<br>' + fmtTime(q.time)
+      });
+    });
+    if (state.panel === 'quakes') renderQuakes();
+  }).catch(function () {});
+}
+
+/* ---------------- الطقس ---------------- */
+function fetchWeatherOne(lat, lon) {
+  var u1 = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+    '&current=temperature_2m,weather_code,wind_speed_10m&timezone=Africa%2FCairo';
+  var u2 = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + lat + '&longitude=' + lon +
+    '&current=us_aqi&timezone=Africa%2FCairo';
+  return Promise.all([
+    fetch(u1).then(function (r) { return r.json(); }).catch(function () { return null; }),
+    fetch(u2).then(function (r) { return r.json(); }).catch(function () { return null; })
+  ]).then(function (res) {
+    var f = res[0], a = res[1];
+    if (!f || !f.current) return null;
+    return { temp: f.current.temperature_2m, code: f.current.weather_code, wind: f.current.wind_speed_10m,
+      aqi: a && a.current ? a.current.us_aqi : null };
+  });
+}
+
+function openGovInfo(nameAr, label) {
+  state.panel = 'gov';
+  el('panel').hidden = false;
+  el('panel-title').textContent = nameAr || 'محافظة';
+  el('panel-body').innerHTML = '<p class="hint">بيجيب الطقس…</p>';
+  var lon = label ? label[0] : EGYPT.lon, lat = label ? label[1] : EGYPT.lat;
+  fetchWeatherOne(lat, lon).then(function (w) {
+    if (!w) { el('panel-body').innerHTML = '<p class="hint">مش قادر أجيب الطقس دلوقتي.</p>'; return; }
+    var a = aqiInfo(w.aqi);
+    el('panel-body').innerHTML =
+      '<div class="item"><div class="t"><span>الحرارة</span><div class="meta">' + (WMO[w.code] || '—') + '</div></div><div class="val">' + Math.round(w.temp) + '°</div></div>' +
+      '<div class="item"><div class="t"><span>جودة الهوا</span><div class="meta">مؤشر أمريكي</div></div><div class="val" style="color:' + a.c + '">' + (w.aqi != null ? w.aqi : '—') + '</div></div>' +
+      '<div class="item"><div class="t"><span>الرياح</span></div><div class="val">' + Math.round(w.wind) + ' كم/س</div></div>' +
+      '<p class="hint">المصدر: Open-Meteo. دوس على محافظة تانية تشوف بياناتها.</p>';
+  });
+}
+
+function loadWeatherPanel() {
+  el('panel-body').innerHTML = '<p class="hint">بيجيب الطقس…</p>';
+  var lats = CITIES.map(function (c) { return c.lat; }).join(',');
+  var lons = CITIES.map(function (c) { return c.lon; }).join(',');
+  var u1 = 'https://api.open-meteo.com/v1/forecast?latitude=' + lats + '&longitude=' + lons +
+    '&current=temperature_2m,weather_code,wind_speed_10m&timezone=Africa%2FCairo';
+  var u2 = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + lats + '&longitude=' + lons +
+    '&current=us_aqi&timezone=Africa%2FCairo';
+  Promise.all([
+    fetch(u1).then(function (r) { return r.json(); }).catch(function () { return null; }),
+    fetch(u2).then(function (r) { return r.json(); }).catch(function () { return null; })
+  ]).then(function (res) {
+    var f = res[0], a = res[1];
+    var fArr = f ? (Array.isArray(f) ? f : [f]) : [];
+    var aArr = a ? (Array.isArray(a) ? a : [a]) : [];
+    var html = '<p class="hint">الطقس وجودة الهوا دلوقتي. دوس على مدينة تروحلها.</p>';
+    CITIES.forEach(function (c, i) {
+      var cur = fArr[i] && fArr[i].current ? fArr[i].current : null;
+      var aq = aArr[i] && aArr[i].current ? aArr[i].current.us_aqi : null;
+      var ai = aqiInfo(aq);
+      html += '<div class="city" data-lat="' + c.lat + '" data-lon="' + c.lon + '">' +
+        '<div class="n">' + c.n + '<div class="d">' + (cur ? (WMO[cur.weather_code] || '—') : '—') + '</div></div>' +
+        '<div class="val">' + (cur ? Math.round(cur.temperature_2m) + '°' : '—') + '</div>' +
+        '<span class="aqi" style="color:' + ai.c + ';background:' + ai.bg + '">' + (aq != null ? 'هوا ' + aq : 'هوا —') + '</span></div>';
+    });
+    el('panel-body').innerHTML = html;
+    Array.prototype.forEach.call(el('panel-body').querySelectorAll('.city'), function (n) {
+      n.addEventListener('click', function () {
+        flyTo(+n.dataset.lat, +n.dataset.lon, 6000);
+      });
+    });
+  });
+}
+
+/* ---------------- الأخبار ---------------- */
+function renderNews() {
+  var news = (state.live && state.live.news) || [];
+  if (!news.length) { el('panel-body').innerHTML = '<p class="hint">مفيش أخبار متاحة دلوقتي.</p>'; return; }
+  var html = '<p class="hint">آخر أخبار مصر والمنطقة من مواقع مصرية وعربية.</p>';
+  news.forEach(function (n) {
+    html += '<div class="item"><div class="t"><a href="' + n.u + '" target="_blank" rel="noopener">' + n.t + '</a>' +
+      '<div class="meta">' + (n.s || '') + ' · ' + fmtAgo(n.d) + '</div></div></div>';
+  });
+  el('panel-body').innerHTML = html;
+}
+
+function renderFlights() {
+  var n = state.flights.length;
+  el('panel-body').innerHTML =
+    '<p class="hint">الطيارات بتتحرك على الكرة بين كل تحديث والتاني بحساب اتجاهها وسرعتها، مش نقط ثابتة.</p>' +
+    '<div class="item"><div class="val">' + n + '</div><div class="t"><span>رحلة فوق مصر</span>' +
+    '<div class="meta">آخر تحديث ' + fmtAgo(state.liveAt) + ' · OpenSky</div></div></div>' +
+    '<p class="hint">الخط الرفيع قدام كل طيارة هو مسارها في الدقيقة ونص الجاية. اللون بيعبّر عن الارتفاع.</p>';
+}
+
+function renderQuakes() {
+  if (!state.quakes.length) { el('panel-body').innerHTML = '<p class="hint">مفيش زلازل مسجّلة فوق 1.5 في المنطقة آخر 60 يوم.</p>'; return; }
+  var html = '<p class="hint">زلازل في مصر والمنطقة آخر 60 يوم — USGS.</p>';
+  state.quakes.slice(0, 40).forEach(function (q) {
+    html += '<div class="item"><div class="val">' + (q.mag != null ? q.mag.toFixed(1) : '—') + '</div>' +
+      '<div class="t"><span>' + (q.place || '—') + '</span><div class="meta">' + fmtTime(q.time) + ' · عمق ' + Math.round(q.depth || 0) + ' كم</div></div></div>';
+  });
+  el('panel-body').innerHTML = html;
+}
+
+/* ---------------- الطيران: تشغيل/إيقاف ---------------- */
+function toggleFlights(on) {
+  flightsDS.show = on;
+  if (on) {
+    if (!state.live) loadFlights();
+    else setStatus('آخر تحديث: ' + fmtTime(state.liveAt) + ' · ' + state.flights.length + ' رحلة');
+  }
+}
+
+function toggleSatellite(on) {
+  if (on) {
+    if (!satLayer) {
+      setStatus('بيحمّل الصور الفضائية… (حجم أكبر، بياخد وقت على نت بطيء)');
+      var p = new Cesium.UrlTemplateImageryProvider({
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        maximumLevel: 18,
+        credit: 'Esri, Maxar, Earthstar Geographics'
+      });
+      satLayer = viewer.imageryLayers.addImageryProvider(p);
+      setTimeout(function () { setStatus('الصور الفضائية شغالة — اسحب وقرّب على أي مدينة'); }, 2500);
+    } else {
+      satLayer.show = true;
+      setStatus('الصور الفضائية شغالة');
+    }
+  } else if (satLayer) {
+    satLayer.show = false;
+    setStatus('رجعت للخريطة الخفيفة');
+  }
+}
+
+/* ---------------- اللوحة والشرائح ---------------- */
+var TITLES = { flights: 'طيران فوق مصر', quakes: 'الزلازل', weather: 'الطقس وجودة الهوا', news: 'أخبار' };
+
+function openPanel(key) {
+  state.panel = key;
+  el('panel').hidden = false;
+  el('panel-title').textContent = TITLES[key] || '';
+  if (key === 'flights') renderFlights();
+  if (key === 'quakes') renderQuakes();
+  if (key === 'news') renderNews();
+  if (key === 'weather') loadWeatherPanel();
+}
+function closePanel() { state.panel = null; el('panel').hidden = true; }
+
+function initChips() {
+  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.dataset.layer;
+      var on = !btn.classList.contains('active');
+      btn.classList.toggle('active', on);
+      if (key === 'gov') { if (govDS) govDS.show = on; if (borderDS) borderDS.show = on; state.active.gov = on; return; }
+      if (key === 'b3d') {
+        state.active.b3d = on;
+        buildingsDS.show = on;
+        if (on) onCameraIdle(); else setStatus('المباني مقفولة');
+        return;
+      }
+      if (key === 'sat') { state.active.sat = on; toggleSatellite(on); return; }
+      if (key === 'flights') { state.active.flights = on; toggleFlights(on); if (on) openPanel('flights'); else if (state.panel === 'flights') closePanel(); return; }
+      if (key === 'quakes') { state.active.quakes = on; quakesDS.show = on; if (on) openPanel('quakes'); else if (state.panel === 'quakes') closePanel(); return; }
+      if (key === 'weather') { if (on) openPanel('weather'); else if (state.panel === 'weather') closePanel(); return; }
+      if (key === 'news') { if (on) openPanel('news'); else if (state.panel === 'news') closePanel(); return; }
+    });
+  });
+  el('panel-close').addEventListener('click', closePanel);
+}
+
+/* ---------------- البحث ---------------- */
+var searchTimer = null;
+function initSearch() {
+  var q = el('q'), box = el('results');
+  q.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    var v = q.value.trim();
+    if (v.length < 3) { box.hidden = true; box.innerHTML = ''; return; }
+    searchTimer = setTimeout(function () { doSearch(v); }, 500);
+  });
+  document.addEventListener('click', function (e) {
+    if (!box.contains(e.target) && e.target !== q) box.hidden = true;
+  });
+}
+
+function doSearch(v) {
+  var box = el('results');
+  box.hidden = false;
+  box.innerHTML = '<li class="empty">بيدوّر…</li>';
+  fetch('https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=ar&countrycodes=eg&q=' + encodeURIComponent(v))
+    .then(function (r) { return r.json(); })
+    .then(function (rows) {
+      if (!rows.length) { box.innerHTML = '<li class="empty">مفيش نتايج</li>'; return; }
+      box.innerHTML = rows.map(function (r, i) {
+        return '<li data-i="' + i + '">' + (r.name || r.display_name.split(',')[0]) + '<small>' + r.display_name + '</small></li>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('li[data-i]'), function (li) {
+        li.addEventListener('click', function () {
+          var r = rows[+li.dataset.i];
+          flyTo(+r.lat, +r.lon, 2500);
+          box.hidden = true;
+        });
+      });
+    })
+    .catch(function () { box.innerHTML = '<li class="empty">البحث مش شغال دلوقتي</li>'; });
+}
+
+function flyTo(lat, lon, height) {
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(lon, lat, height),
+    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-55), roll: 0 },
+    duration: 2.4
+  });
+}
+
+/* ---------------- تشغيل ---------------- */
+initViewer();
+initChips();
+initSearch();
+addGovernorates();
+loadQuakes();
+setTimeout(loadFlights, 1200);
+setInterval(loadFlights, 5 * 60 * 1000);
